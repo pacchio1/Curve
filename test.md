@@ -168,6 +168,9 @@ xcross install curve-unsigned-release.ipa --no-launch
 - **Build dev**: stesso comando sull'IPA `dev` (`curve-unsigned-dev.ipa`), che carica il
   bundle da Metro; per il loop di sviluppo non serve rifare la release a ogni modifica.
 
+**Rinnovo e troubleshooting**: procedura completa in [`docs/ios-deploy.md`](docs/ios-deploy.md)
+(cadenza 7 giorni, errori reali, cosa dire all'utente).
+
 ### 4.5 Fatti verificati su questo host (2026-12-13)
 
 Comandi usati: `/etc/os-release`, `uname -m`, `docker info`, `docker compose version`,

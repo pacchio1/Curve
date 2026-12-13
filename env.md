@@ -168,7 +168,8 @@ Poi:
    Log: `idevicesyslog | grep -i NOME_APP` (oppure `xcross inspect logs --app <bundle>`).
 7. **Scadenza 7 giorni** (account gratuito: 3 app, 10 App ID/settimana): si ri-installa con
    lo stesso `xcross install` in ~30 s, senza reinserire la password. Annotalo nei comandi
-   quotidiani; non serve tenere acceso nessun server.
+   quotidiani; non serve tenere acceso nessun server. Procedura completa, troubleshooting
+   e stato dell'ambiente: [`docs/ios-deploy.md`](docs/ios-deploy.md).
 
 ## FASE 5 — Verifica finale e report
 Stampa un report con:

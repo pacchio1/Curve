@@ -45,3 +45,11 @@ src/config/     soglie e preset di import
 
 - `test.md` — specifica completa e piano a fasi
 - `env.md` — setup ambiente host/CI/deploy
+
+## Crediti
+
+- Sviluppo: Marco Pacchiotti
+- Pair programming e generazione codice con [opencode](https://opencode.ai)
+  (agente CLI) e il modello SubQ Savant di [Subquadratic](https://subq.ai)
+- `docs/ios-deploy.md` — firmare, installare e **rinnovare** l'app su iPhone ogni 7 giorni
+  (senza Mac), con troubleshooting degli errori reali
