@@ -1,0 +1,119 @@
+name: build-ios
+# Build IPA senza firma su runner macOS (gratis per repo pubbliche).
+# L'IPA viene poi installata sull'iPhone con AltStore (firma gratuita Apple ID).
+#
+# ATTENZIONE (2026-12-13):
+# - Expo SDK 58 e' costruito per iOS 27: serve Xcode 27 + SDK iOS 27.
+#   `macos-15` arriva a Xcode 26.3 (SDK iOS 26.2), `macos-26` a Xcode 26.6 (SDK iOS 26.x):
+#   nessuno dei due basta. L'unico runner gratuito giusto e' `xcode-27` (arm64).
+#   Fallback documentato: `macos-26` (build contro SDK iOS 26) oppure SDK 57 + `macos-15`.
+# - `NOME_APP`/scheme vengono scoperti dal workspace, non assunti.
+# - Nota lint: actionlint ha una lista statica di label e non conosce ancora `xcode-27`;
+#   la label e' ufficiale (GA dal 15/10/2026). Se usi actionlint, dichiarala in
+#   .github/actionlint.yaml sotto `self-hosted-runner.labels`.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "dev (con expo-dev-client) o release (bundle embedded)"
+        type: choice
+        options: [dev, release]
+        default: release
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: xcode-27        # Xcode 27 + SDK iOS 27. Fallback: macos-26 (SDK iOS 26), poi SDK 57 + macos-15
+    env:
+      PROFILE: ${{ github.event.inputs.profile || 'release' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Verifica toolchain iOS
+        run: |
+          echo "Profilo: $PROFILE"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+          # Deve essere 27.x con SDK 58. Se e' piu' vecchio, il build puo' fallire.
+          if [ "$PROFILE" = "release" ]; then
+            echo "XCODE_CONFIG=Release" >> "$GITHUB_ENV"
+          else
+            echo "XCODE_CONFIG=Debug" >> "$GITHUB_ENV"
+          fi
+          echo "Configurazione Xcode: $( [ "$PROFILE" = "release" ] && echo Release || echo Debug )"
+
+      - name: Installa dipendenze JS
+        run: npm ci
+
+      - name: Prepara profilo release (senza dev client)
+        if: env.PROFILE == 'release'
+        run: |
+          if grep -q '"expo-dev-client"' package.json; then
+            npm uninstall expo-dev-client
+          fi
+          echo "Release: bundle JS embedded, nessun dev launcher."
+
+      - name: Genera progetto iOS nativo (prebuild)
+        run: npx expo prebuild -p ios --no-install
+        env:
+          CI: 1
+
+      - name: CocoaPods
+        run: npx pod-install ios
+
+      - name: Scopri workspace e scheme
+        run: |
+          WORKSPACE=$(find ios -maxdepth 1 -name '*.xcworkspace' | head -1)
+          SCHEME=$(xcodebuild -list -workspace "$WORKSPACE" -json | jq -r '.workspace.schemes[0]')
+          echo "WORKSPACE=$WORKSPACE" >> "$GITHUB_ENV"
+          echo "SCHEME=$SCHEME" >> "$GITHUB_ENV"
+          echo "Workspace: $WORKSPACE"
+          echo "Scheme: $SCHEME"
+
+      - name: Build .app (senza firma)
+        run: |
+          # dev -> Debug (carica da Metro); release -> Release (bundle JS embedded).
+          xcodebuild -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration "$XCODE_CONFIG" \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY=""
+
+      - name: Pacchettizza IPA
+        run: |
+          APP_PATH=$(find "build/Build/Products/${XCODE_CONFIG}-iphoneos" -maxdepth 1 -name '*.app' | head -1)
+          test -n "$APP_PATH" || { echo "Nessuna .app prodotta"; exit 1; }
+          mkdir -p Payload
+          cp -R "$APP_PATH" Payload/
+          IPA="curve-unsigned-${PROFILE}.ipa"
+          zip -qry "$IPA" Payload
+          ls -lh "$IPA"
+          echo "IPA=$IPA" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: curve-unsigned-ipa-${{ env.PROFILE }}
+          path: curve-unsigned-${{ env.PROFILE }}.ipa
+
+      - name: Pubblica la IPA release su GitHub Releases (URL pubblico per AltStore)
+        if: github.ref == 'refs/heads/main' && env.PROFILE == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_SHA::7}"
+          gh release create "$TAG" "$IPA" \
+            --title "build ${GITHUB_SHA::7}" \
+            --notes "IPA release senza firma - installa con AltStore" \
+            || gh release upload "$TAG" "$IPA" --clobber

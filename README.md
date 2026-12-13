@@ -1,0 +1,46 @@
+# curve
+
+App iOS (React Native + Expo) che stima la qualità del carving nello sci da discesa
+partendo dai dati IMU di uno o due iPhone fissati alle tibie.
+
+- **Stack:** Expo SDK 58, React Native 0.88, TypeScript strict, Expo Router.
+- **Nessun backend:** sessioni salvate in locale, export/import JSON.
+- **Nessun dato inviato:** niente account, niente analytics (`EXPO_NO_TELEMETRY=1`).
+
+> Le metriche e le soglie sono **sperimentali** e non validate su neve.
+> Non usarle per decisioni di sicurezza.
+
+## Sviluppo (host Linux, tutto in Docker)
+
+```bash
+docker compose build                      # toolchain: Node 22, JDK 17, Android SDK
+docker compose run --rm dev node -v       # >= 22.13
+docker compose run --rm dev npx tsc --noEmit
+docker compose run --rm dev npx expo start --tunnel   # development build sull'iPhone
+```
+
+La development build va installata sull'iPhone (AltStore/SideStore): non basta Expo Go.
+
+## Build iOS
+
+Le build girano solo su GitHub Actions (runner macOS), non su Linux:
+
+- workflow: `.github/workflows/build-ios.yml`
+- profilo `release`: build `Release` con bundle JS embedded, parte senza PC/Metro
+- profilo `dev`: build `Debug` con `expo-dev-client`, carica da Metro
+- artifact: `curve-unsigned-ipa-<profilo>`; la IPA `release` va anche in GitHub Releases
+
+## Struttura
+
+```
+src/app/        route Expo Router (schermate)
+src/engine/     motore metriche: TypeScript puro, testabile senza telefono
+src/data/       storage NDJSON, parser CSV, export
+src/sensors/    wrapper expo-sensors / location
+src/config/     soglie e preset di import
+```
+
+## Documenti di progetto
+
+- `test.md` — specifica completa e piano a fasi
+- `env.md` — setup ambiente host/CI/deploy

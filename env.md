@@ -49,6 +49,8 @@ Montare un ambiente di sviluppo completo per un'app mobile iOS **testabile grati
    - Il template di default crea ancora SDK 57: il flag `--template default@sdk-58` è obbligatorio.
    - Se il template non esiste più, crea il progetto e poi `npx expo install expo@^58.0.0 --fix`.
 3. `cd NOME_APP`
+   - Se il progetto deve vivere in una repo **già esistente** (come `curve`), scaffolda in
+     una cartella temporanea e copia tutto nella root del repo, escludendo `.git`.
 4. Imposta in `app.json` **prima del prebuild**: `name`, `slug`, `scheme`,
    `ios.bundleIdentifier` (es. `com.pacchio1.curve`), `android.package`, `ios.supportsTablet: false`
    e le stringhe permessi (`NSMotionUsageDescription`, location se usata). Senza bundle id
@@ -90,6 +92,7 @@ services:
     build: .
     image: mobile-dev
     working_dir: /project
+    user: "${UID:-1000}:${GID:-1000}"   # file del volume restano tuoi, non di root
     stdin_open: true
     tty: true
     volumes:
@@ -99,11 +102,14 @@ services:
       - "19006:19006" # Expo web
     environment:
       - EXPO_NO_TELEMETRY=1
+      - HOME=/tmp     # cache npm/Expo fuori da /root
       # Se il QR di Expo punta a un IP sbagliato, scommenta e metti l'IP LAN del PC:
       # - REACT_NATIVE_PACKAGER_HOSTNAME=192.168.1.50
 ```
 
 Verifica: `docker compose build` (5–10 min la prima volta), poi `docker compose run --rm dev node -v && java -version && sdkmanager --list_installed | head`. `node -v` deve essere **≥ 22.13** (requisito di Expo SDK 58). Se sull'host c'è già un Node più recente, **non usarlo** per il progetto: tutto passa dal container.
+
+**Nota PATH:** esegui i comandi come `docker compose run --rm dev <cmd>`, **senza** `sh -l`. Una login shell ricarica `/etc/profile` e perde il `PATH` con l'Android SDK (`sdkmanager: not found` anche se il pacchetto è installato).
 
 ## FASE 3 — CI: build IPA su runner macOS
 Crea `.github/workflows/build-ios.yml` come nel file di riferimento (`build-ios.yml`): trigger su push main + `workflow_dispatch`, steps: checkout → setup-node 22 con cache npm → `npm ci` → `npx expo prebuild -p ios --no-install` → `npx pod-install ios` → `xcodebuild` con `CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY=""` → zip `Payload/` in IPA → `upload-artifact` → pubblicazione della IPA su una **GitHub Release** (URL pubblico: serve alla Fase 4 per l'install da Safari).

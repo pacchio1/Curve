@@ -3,6 +3,8 @@ services:
     build: .
     image: mobile-dev
     working_dir: /project
+    # Esegue come il tuo utente: i file creati nel volume restano tuoi, non di root.
+    user: "${UID:-1000}:${GID:-1000}"
     stdin_open: true
     tty: true
     volumes:
@@ -12,5 +14,6 @@ services:
       - "19006:19006"      # Expo web
     environment:
       - EXPO_NO_TELEMETRY=1
+      - HOME=/tmp          # npm/Expo scrivono la cache in /tmp, non in /root
       # Se il QR di Expo punta a un IP sbagliato, scommenta e metti l'IP LAN del PC:
       # - REACT_NATIVE_PACKAGER_HOSTNAME=192.168.1.50

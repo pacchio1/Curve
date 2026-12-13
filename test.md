@@ -54,11 +54,11 @@ catena che la porta sull'iPhone senza Mac e senza Apple Developer Program:
 | Parametro | Valore | Note |
 |---|---|---|
 | `NOME_APP` | `curve` | minuscolo, senza spazi; cartella progetto, repo, scheme Xcode |
-| `REPO_GITHUB` | `pacchio1/curve` | repo **pubblica** (runner macOS gratuiti) |
+| `REPO_GITHUB` | `pacchio1/Curve` | repo **pubblica già esistente**; l'app vive nella root, accanto a `test.md`/`env.md` |
 | `BUNDLE_ID` | `com.pacchio1.curve` | impostarlo in `app.json` **prima** del prebuild |
 | `SCHEME` | `curve` | verificare con `xcodebuild -list`, non assumere |
 | `HOST` | CachyOS (principale) + Bluefin (portatile) | rilevare sempre distro/arch in Fase 0 |
-| `IPHONE` | iOS 26 o 27 | modello da confermare in Fase 0 |
+| `IPHONE` | iPhone 15 Pro, iOS 27.2.1 | verificato in Fase 0 (`iPhone16,1`, build `24B156`); confermare il secondo telefono |
 | `STACK` | Expo SDK 58, RN 0.88, TypeScript strict | default template SDK 58 |
 | `LINGUA_UI` | italiano, minimale | termini tecnici in inglese dove utili |
 | `METRICHE_MVP` | tutte tranne simmetria/2 telefoni | simmetria e merge 2 phone in v2 |
@@ -140,14 +140,18 @@ e la divergenza va riportata nel report).
 
 ### 4.5 Fatti verificati su questo host (2026-12-13)
 
-Comandi usati: `/etc/os-release`, `uname -m`, `docker info`, `gh auth status`,
-`idevice_id -l`, `pacman -Q`.
+Comandi usati: `/etc/os-release`, `uname -m`, `docker info`, `docker compose version`,
+`gh auth status`, `idevice_id -l`, `idevicepair validate`, `ideviceinfo -k`.
 
 - **CachyOS** (`ID=cachyos`, `ID_LIKE=arch`), `x86_64`.
-- Docker **29.5.3** (server 29.10.1) attivo; utente `mark` già nel gruppo `docker`.
-- `gh` presente ma **token invalido** per `pacchio1` → rifare `gh auth login`.
-- `libimobiledevice 1.4.0` presente, **`usbmuxd` assente**; `idevice_id -l` →
-  *Unable to retrieve device list*. Nessun iPhone collegato.
+- Docker **29.5.3** (server 29.10.1) attivo, `docker run --rm hello-world` OK,
+  `docker compose` **5.8.1**; utente `mark` già nel gruppo `docker`.
+- `gh` **autenticato** come `pacchio1` (scopes `repo`, `workflow`); `gh auth status` OK.
+- `libimobiledevice 1.4.0` + **`usbmuxd 1.1.1` installato e attivo** (`systemctl is-active
+  usbmuxd` → active, socket `/var/run/usbmuxd` in ascolto).
+- **iPhone collegato e fidato**: `iPhone 15 Pro` (`iPhone16,1`), **iOS 27.2.1** (`24B156`),
+  `idevicepair validate` → SUCCESS, `idevice_id -l` stampa l'UDID.
+  L'UDID serve solo a runtime: **non scriverlo nel repo pubblico**.
 - Node **24.22.3** e Java **25** già presenti (Homebrew): non usarli per il progetto,
   non disinstallarli.
 - **Bluefin** (portatile): non ancora ispezionato. In Fase 0 rilevare distro, package
@@ -268,6 +272,7 @@ durata, rate effettivo, buchi, batteria.
 
 ```
 src/
+  app/               # route Expo Router (index, sensors, sessioni, import, impostazioni)
   engine/            # TypeScript puro: nessun import react-native/expo
     types.ts
     filters.ts       # ricampionamento, passa-basso/alto, gap
@@ -279,14 +284,14 @@ src/
     merge.ts         # v2: due sessioni, marker di sync
   sensors/           # wrapper expo-sensors, GPS, barometro; modulo nativo opzionale
   data/              # NDJSON, indice sessioni, parser CSV, export
-  ui/                # schermate e componenti
+  components/        # componenti condivisi (dal template)
   config/            # thresholds.json, preset import
 __tests__/           # test sintetici del motore
 ```
 
-Mantieni la struttura del template (di norma `app/` con Expo Router): crea `src/engine`,
-`src/data`, `src/sensors`, `src/config` e importali dalle route; usa `src/ui/` solo per i
-componenti condivisi, senza ristrutturare il template.
+Mantieni la struttura del template (Expo Router in `src/app/`): crea `src/engine`,
+`src/data`, `src/sensors`, `src/config` e importali dalle route; usa `src/components/`
+e `src/hooks/` per il resto, senza ristrutturare il template.
 
 Regola di dipendenza: `engine/` non importa nulla di React Native/Expo e gira in Node
 sotto Jest (`jest-expo` come devDependency). Se ti serve una libreria in più
@@ -351,17 +356,21 @@ con 100 Hz × 10 min sono 60k campioni, gestibili, ma non tenere tutto in memori
 
 Obiettivo: arrivare **subito** a un'IPA installata, prima di scrivere le metriche.
 
-1. Scaffold: `npx create-expo-app@latest curve --template default@sdk-58` (dentro Docker).
-2. Configura `app.json` (nome, slug, scheme, bundle id, package, permessi motion/location).
-3. Schermata minima: titolo "curve", versione, pulsante "Test sensori"; aggiungi
-   `expo-dev-client` per la development build.
+1. Scaffold: `npx create-expo-app@latest curve --template default@sdk-58` dentro Docker,
+   poi copia il contenuto nella root del repo (il repo esiste già e contiene i documenti).
+2. Configura `app.json` (nome, slug, scheme, `ios.bundleIdentifier`/`android.package`,
+   plugin `expo-sensors` e `expo-location` con le stringhe permessi).
+3. Schermata minima: titolo "curve", versione, pulsante "Test sensori" con disponibilità
+   dei sensori e rate misurato; aggiungi `expo-dev-client` per la development build.
 4. `Dockerfile` e `docker-compose.yml` come da `env.md`; `docker compose build`;
-   verifica `node -v` ≥ 22.13, `java -version`, `sdkmanager --list_installed`.
-5. CI: adatta `.github/workflows/build-ios.yml` (runner con Xcode 27, action v7,
-   bundle id, scoperta scheme/app); `git init`, `.gitignore`, commit.
-6. **Checkpoint**: chiedi conferma prima di creare la repo pubblica e pushare.
-7. `gh repo create pacchio1/curve --public --source . --push`; `gh run watch`;
-   correggi fino a run verde; verifica artifact e release.
+   verifica `docker compose run --rm dev node -v` ≥ 22.13, `java -version`,
+   `sdkmanager --list_installed`. Non usare `sh -l`: ricarica `/etc/profile` e perde il
+   `PATH` dell'Android SDK.
+5. CI: crea `.github/workflows/build-ios.yml` dal riferimento (runner `xcode-27`, action
+   v7, due profili, scoperta scheme/app); `.gitignore` dal template; commit.
+6. **Checkpoint**: chiedi conferma prima di pushare (la repo è pubblica).
+7. `git push origin main` (il remote esiste già); `gh run watch`; correggi fino a run
+   verde; verifica artifact e release. **Non** usare `gh repo create`: la repo esiste.
 8. **Checkpoint + azione fisica**: installa la development build via AltStore Classic
    (fallback SideStore), attiva Modalità sviluppatore, avvia l'app e verifica il
    collegamento a Metro. Controlla `idevicesyslog | grep -i curve`.
