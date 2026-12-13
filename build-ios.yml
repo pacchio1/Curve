@@ -14,6 +14,12 @@ name: build-ios
 on:
   push:
     branches: [main]
+    # Solo documenti: niente build iOS (evita 13 min di coda per un typo nel README).
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+      - '.gitignore'
+      - '.vscode/**'
   workflow_dispatch:
     inputs:
       profile:
