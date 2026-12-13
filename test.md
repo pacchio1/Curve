@@ -118,6 +118,10 @@ e la divergenza va riportata nel report).
   `actions/upload-artifact@v7` (le v4 sono vecchie).
 - Il workflow deve scoprire il workspace e lo scheme, non assumerli:
   `xcodebuild -list -workspace ios/*.xcworkspace`, poi usa lo scheme trovato.
+  **Trappola:** dopo `pod install` la lista include anche gli scheme delle pod (`boost`,
+  `DoubleConversion`, …) e il primo in ordine alfabetico non è l'app. Filtra lo scheme
+  uguale al nome del `.xcodeproj`; se sbagli, `xcodebuild` "riesce" ma non produce nessuna
+  `.app` e il packaging fallisce.
 - Pacchettizza cercando l'app prodotta nella cartella della configurazione scelta
   (`build/Build/Products/{Debug,Release}-iphoneos/*.app`), non fidarti del nome `NOME_APP.app`.
 - Prevedi due profili: **dev** = build `Debug` con `expo-dev-client` che carica da Metro;
