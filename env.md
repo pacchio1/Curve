@@ -6,8 +6,8 @@ I file `Dockerfile`, `docker-compose.yml` e `build-ios.yml` in questa cartella s
 
 > **Stato al 2026-12-13.** Questo file è la specifica ambiente usata da `test.md`.
 > Versioni validate: Expo **SDK 58** (RN 0.88), Node **≥ 22.13**, runner macOS con
-> **Xcode 27**, **AltStore Classic 2.3** (fallback SideStore 0.7). Se cambi host o data,
-> ri-esegui i controlli della FASE 0 e aggiorna il report.
+> **Xcode 27**, firma/install con **xcross 2.3** (AltServer non funziona più: FASE 4).
+> Se cambi host o data, ri-esegui i controlli della FASE 0 e aggiorna il report.
 
 ---
 
@@ -20,7 +20,7 @@ Montare un ambiente di sviluppo completo per un'app mobile iOS **testabile grati
 1. Host Linux pulito: solo Docker, git e i tool USB per parlare con l'iPhone.
 2. Tutto il toolchain pesante (Node, JDK, Android SDK, librerie di build) dentro **Docker**.
 3. Le build iOS girano su **GitHub Actions** (runner macOS, gratis per repo pubbliche) e producono una **IPA senza firma**.
-4. L'IPA viene installata sull'iPhone con **AltStore Classic** (fallback **SideStore**) e firmata gratis col tuo Apple ID (app valida 7 giorni, re-sign automatico mentre AltServer/netmuxd è raggiungibile). `AltServer-Linux` è fermo al 2022: vedi le cautele in FASE 4.
+4. L'IPA viene firmata e installata sull'iPhone con **xcross** e un Apple ID gratuito (app valida 7 giorni, re-install in 30 s). `AltServer-Linux` è fermo al 2022 e non funziona più: vedi FASE 4.
 5. Verifica end-to-end e report finale con i comandi quotidiani.
 
 ## PARAMETRI
@@ -128,37 +128,47 @@ Poi:
 4. **Verifica**: la run ha un artifact `NOME_APP-unsigned-ipa-release` (>1 MB) e la release contiene la IPA scaricabile.
 
 ## FASE 4 — Deploy: dall'IPA allo schermo dell'iPhone
-> **Attenzione (2026-12-13).** `AltServer-Linux` è fermo alla **v0.0.5 (aprile 2022)** e
-> può non funzionare su iOS 26/27. Usalo solo per il primo install USB; se fallisce,
-> **non insistere** oltre 3 tentativi. Alternative attuali: **AltStore Classic 2.3**
-> (iOS ≥ 17.4) e **SideStore 0.7.0-alpha**, entrambe aggiornate a settembre 2026.
+> **Verificato il 2026-12-13.** `AltServer-Linux` (v0.0.5, 2022) **non funziona più**:
+> scarica l'anisette, poi fallisce con `Unable to sign you in to your Apple Account
+> (-36607)` prima di valutare la password. Causa: da ottobre 2026 Apple rifiuta le
+> identità prodotte dai server `anisette-v3`/ADI Android (`-80045`, vedi
+> `Dadoum/anisette-v3-server#61`). Cambiare endpoint non serve; **non insistere**.
+> Il percorso che funziona è **xcross** (sotto): firma e installa da Linux, senza Mac.
 
-1. **Primo install di AltStore** (azione fisica): prova AltServer-Linux
-   (github.com/NyaMisty/AltServer-Linux; asset `AltServer-x86_64`, `AltServer-aarch64`,
-   `AltServer-armv7`, `AltServer-i586`):
+1. **Installa xcross** (binario AOT, nessun Dart/Swift richiesto per il solo `install`):
    ```bash
-   mkdir -p ~/opt/altserver && cd ~/opt/altserver
-   curl -fsSL -o AltServer https://github.com/NyaMisty/AltServer-Linux/releases/latest/download/AltServer-$(uname -m)
-   chmod +x AltServer && ./AltServer
+   curl -fsSL https://raw.githubusercontent.com/arxdeus/xcross/main/install.sh \
+     | INSTALL_DIR="$HOME/.local/bin" sh
    ```
-   Installa le dipendenze del README (`usbmuxd`, `libimobiledevice`, `zenity` se richiesto).
-   Se non riesce a installare AltStore su iOS 26/27, passa al fallback concordato:
-   AltServer ufficiale su Windows/Mac una tantum, oppure **SideStore** (pairing file +
-   StosVPN). Documenta quale percorso hai usato.
-2. **AltStore sul telefono**: da AltServer → «Install AltStore» → seleziona il device →
-   login con **Apple ID gratuito** (se 2FA attiva, usa il codice o una password specifica
-   per app generata su appleid.apple.com).
-3. Sul iPhone: Impostazioni → Privacy e sicurezza → **Modalità sviluppatore** → ON →
-   riavvio (compare dopo il primo sideload).
-4. Installa la IPA: in Safari sul telefono apri l'URL della release della Fase 3 →
-   scarica la IPA → menu Condividi di File/Safari → **AltStore** → installa. (Telefono
-   sulla stessa Wi-Fi del PC, o via USB, con AltServer attivo.)
-5. **Verifica**: l'icona compare, l'app parte; in un secondo terminale
-   `idevicesyslog | grep -i NOME_APP` mostra i log quando l'app gira.
-6. **Refresh Wi-Fi su Linux**: servono `netmuxd` (github.com/jkcoxson/netmuxd) e
-   `libavahi-compat-libdnssd`, non solo `usbmuxd`; senza, il refresh wireless non funziona.
-7. **Bonus** (consigliato): unit systemd per tenere AltServer/netmuxd sempre attivi e far
-   ri-firmare le app prima dei 7 giorni.
+2. **`pymobiledevice3`** su Python ≥ 3.13 (xcross lo usa per installare/avviare):
+   ```bash
+   python3 -m venv ~/.local/share/pymd3
+   ~/.local/share/pymd3/bin/pip install pymobiledevice3
+   ln -sf ~/.local/share/pymd3/bin/pymobiledevice3 ~/.local/bin/pymobiledevice3
+   pymobiledevice3 usbmux list        # deve vedere l'iPhone
+   ```
+3. **Login Apple ID** (azione fisica: password + codice 2FA):
+   ```bash
+   xcross auth --apple-id <email>
+   ```
+   L'anisette arriva da `https://mac-ani.jkcoxson.com` (default, sovrascrivibile con
+   `--anisette-url`); le credenziali vanno solo ad Apple. La sessione resta in
+   `~/.config/xcross/grandslam-session.json` e non richiede più la password.
+4. **Firma e installa** (azione fisica: telefono collegato):
+   ```bash
+   xcross install curve-unsigned-release.ipa --no-launch
+   ```
+   Al primo install registra un App ID prefissato (`XCR-XXXX.<BUNDLE_ID>`, per non
+   collidere con altri team). Per mantenere l'id esatto: `XCROSS_BUNDLE_ID=original`.
+   `--no-launch` evita il tunnel CoreDevice (che richiede `sudo`); l'app si apre dall'icona.
+5. Sul iPhone: Impostazioni → Privacy e sicurezza → **Modalità sviluppatore** → ON →
+   riavvio. Se l'app si chiude subito: Impostazioni → Generali → VPN e gestione
+   dispositivi → autorizza `Apple Development: <email>`.
+6. **Verifica**: `pymobiledevice3 apps list` mostra il bundle; l'icona compare; l'app parte.
+   Log: `idevicesyslog | grep -i NOME_APP` (oppure `xcross inspect logs --app <bundle>`).
+7. **Scadenza 7 giorni** (account gratuito: 3 app, 10 App ID/settimana): si ri-installa con
+   lo stesso `xcross install` in ~30 s, senza reinserire la password. Annotalo nei comandi
+   quotidiani; non serve tenere acceso nessun server.
 
 ## FASE 5 — Verifica finale e report
 Stampa un report con:
@@ -166,27 +176,27 @@ Stampa un report con:
 - le decisioni prese (distro, template scelto, nomi, eventuali adattamenti per Flutter/nativo);
 - i comandi quotidiani:
   - sviluppo live (loop principale): `docker compose run --rm dev npx expo start --tunnel` → QR → **development build** installata (Expo Go solo se supporta SDK 58);
-  - build iOS reale: `git push` → Actions → release → Safari sul telefono → Condividi → AltStore;
+  - build iOS reale: `git push` → Actions → release; install: `xcross install curve-unsigned-release.ipa --no-launch`;
   - log: `idevicesyslog | grep -i NOME_APP`; screenshot: `idevicescreenshot shot.png`.
 
 **Criteri di accettazione:**
 1. `docker run --rm hello-world` OK e `idevice_id -l` stampa un UDID;
 2. `docker compose run --rm dev node -v` → v22.x, **≥ 22.13**;
 3. repo pubblica creata e pushata, run Actions **verde**, artifact IPA > 1 MB, IPA pubblicata su release;
-4. app installata e avviata sull'iPhone via AltStore;
-5. AltServer/netmuxd attivo (o Remote AltServer/SideStore) per il re-sign;
+4. app installata e avviata sull'iPhone via **xcross** (certificato autorizzato, Modalità sviluppatore attiva);
+5. `xcross install` documentato come re-sign settimanale;
 6. report finale consegnato.
 
 ## INSIDIE NOTEVOLI
-- **SDK 58 vs template**: `create-expo-app` di default crea SDK 57; usa `--template default@sdk-58` e verifica `package.json`.
+- **SDK 58 vs template**: `create-expo-app` senza flag oggi crea già SDK 58, ma il tag `latest` può cambiare: usa `--template default@sdk-58` e verifica `package.json`.
 - **Xcode 27**: `macos-15` ha solo Xcode 16; SDK 58 è per iOS 27. Logga `xcodebuild -version` e lo SDK iPhoneOS, e usa `macos-26`/`xcode-27`. Se non disponibili, fallback SDK 57 documentato.
 - **Expo Go**: la versione SDK 58 potrebbe non essere subito sull'App Store; per sensori in background e moduli nativi serve un **development build** (`expo-dev-client`), non Expo Go.
 - **QR Expo dentro Docker**: se il telefono non si connette, usa `--tunnel` oppure imposta `REACT_NATIVE_PACKAGER_HOSTNAME=<IP LAN del PC>`.
-- **Scheme Xcode**: il nome scheme di default = campo `name` di app.json; verifica con `xcodebuild -list -workspace ios/*.xcworkspace` prima del build.
+- **Scheme Xcode**: il nome scheme di default = campo `name` di app.json; verifica con `xcodebuild -list -workspace ios/*.xcworkspace` prima del build. Dopo `pod install` la lista contiene anche gli scheme delle pod: filtra quello uguale al nome del `.xcodeproj`.
 - **CocoaPods** è preinstallato nell'immagine macOS runner; se mancante: `sudo gem install cocoapods`.
-- **Limiti Apple ID gratuito**: 3 app installate contemporaneamente, 10 App ID ogni 7 giorni, app valida 7 giorni (il re-sign di AltServer li neutralizza).
+- **Limiti Apple ID gratuito**: 3 app installate contemporaneamente, 10 App ID ogni 7 giorni, app valida 7 giorni (si neutralizza con un `xcross install` periodico).
 - **Niente certificati enterprise comprati** (revoca improvvisa) e **niente segreti** nella repo pubblica.
-- **AltServer-Linux è del 2022**: su iOS 26/27 può fallire; tieni pronto il fallback AltStore Classic 2.3 / SideStore 0.7 e non insistere.
-- **iOS 17+**: il refresh Wi-Fi richiede `netmuxd` + `libavahi-compat-libdnssd`; a volte serve un passaggio USB periodico — tieni il cavo a portata di mano.
+- **AltServer/AltStore non funzionano più** (anisette bloccata da Apple, `-36607`): non perdere tempo, usa xcross.
+- **UI iOS 26/27**: l'header nativo è translucido e copre il contenuto; usa `headerShown: false` + `SafeAreaView` per schermata.
 
 ---

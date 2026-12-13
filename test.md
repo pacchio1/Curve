@@ -29,7 +29,7 @@ catena che la porta sull'iPhone senza Mac e senza Apple Developer Program:
 2. app Expo SDK 58 con acquisizione live e import CSV;
 3. motore metriche in TypeScript con test su segnali sintetici;
 4. build IPA senza firma su GitHub Actions (runner macOS, repo pubblica);
-5. install via AltStore (fallback SideStore) con Apple ID gratuito;
+5. install e firma con **xcross** e Apple ID gratuito (niente Mac, niente AltStore);
 6. verifica end-to-end e report con limiti e comandi quotidiani.
 
 ### Definizione di "fatto"
@@ -64,7 +64,7 @@ catena che la porta sull'iPhone senza Mac e senza Apple Developer Program:
 | `METRICHE_MVP` | tutte tranne simmetria/2 telefoni | simmetria e merge 2 phone in v2 |
 | `ACQUISIZIONE` | live foreground + import CSV | background obbligatorio: vedere Fase 2 |
 | `MERGE_2_PHONE` | export/import JSON offline | nessun backend |
-| `FIRMA_IOS` | AltStore Classic 2.3, fallback SideStore 0.7 | iOS 26/27 richiede versioni recenti |
+| `FIRMA_IOS` | **xcross 2.3** + Apple ID gratuito | AltServer/AltStore non funzionano più (anisette bloccata, `-36607`); vedere 4.4 |
 | `BUILD_FINALE` | release senza `expo-dev-client` | bundle JS embedded, funziona senza Metro/PC |
 | `VALIDAZIONE` | solo casa + sintetica | niente neve/video nell'MVP |
 | `SOGLIE` | configurabili, default non validati | nessuna soglia è "scientifica" finché non tarata |
@@ -130,17 +130,43 @@ e la divergenza va riportata nel report).
   `release`. Attenzione: una build `Debug` senza Metro non parte — è normale, serve solo
   al loop di sviluppo; quella che va in montagna è la `Release`.
 
-### 4.4 Firma: AltStore Classic 2.3, fallback SideStore 0.7
+### 4.4 Firma e install: xcross (AltServer non funziona più)
 
-- **AltServer-Linux è fermo alla v0.0.5 (aprile 2022)**: può non funzionare su iOS 26/27.
-  Usalo solo per il primo install USB; se fallisce, **non insistere** oltre 3 tentativi.
-- Alternativa consigliata: **AltStore Classic 2.3** (iOS ≥ 17.4) con AltServer su
-  Windows/Mac una tantum se disponibile, oppure **SideStore 0.7.0-alpha** (pairing file
-  + StosVPN). Documenta quale percorso hai usato.
-- Per il refresh Wi-Fi su Linux servono `netmuxd` + `libavahi-compat-libdnssd`, non solo
-  `usbmuxd`: senza, il refresh wireless non funziona.
-- Limiti Apple ID gratuito: 3 app installate, 10 App ID ogni 7 giorni, scadenza 7 giorni;
-  la Modalità sviluppatore (iOS 16+) compare dopo il primo sideload e richiede riavvio.
+> **Verificato il 2026-12-13.** `AltServer-Linux` **non è più utilizzabile**: dopo aver
+> scaricato l'anisette fallisce con `-36607 Unable to sign you in to your Apple Account`
+> prima ancora di valutare la password. Causa: da ottobre 2026 Apple rifiuta le identità
+> generate dai server `anisette-v3`/ADI Android con `-80045` (Dadoum/anisette-v3-server#61).
+> Cambiare endpoint (provato `ani.sidestore.io` e `mac-ani.jkcoxson.com`) non basta.
+
+Percorso che funziona, **tutto da Linux, senza Mac** — `xcross` (github.com/arxdeus/xcross,
+AGPL, ~220★, attivo):
+
+```bash
+# 1. binario (niente sudo se installi in ~/.local/bin)
+curl -fsSL https://raw.githubusercontent.com/arxdeus/xcross/main/install.sh \
+  | INSTALL_DIR="$HOME/.local/bin" sh
+# 2. pymobiledevice3 su Python >= 3.13
+python3.14 -m venv ~/.local/share/pymd3 && ~/.local/share/pymd3/bin/pip install pymobiledevice3
+ln -sf ~/.local/share/pymd3/bin/pymobiledevice3 ~/.local/bin/pymobiledevice3
+# 3. login Apple ID (password + codice 2FA)
+xcross auth --apple-id <email>
+# 4. firma e installa
+xcross install curve-unsigned-release.ipa --no-launch
+```
+
+- **App ID**: al primo install xcross registra un App ID **prefissato**
+  (`XCR-XXXX.com.pacchio1.curve`) per non collidere con altri team. Per tenere l'id esatto:
+  `XCROSS_BUNDLE_ID=original xcross install ...`.
+- **Modalità sviluppatore**: obbligatoria (certificato di sviluppo) → Impostazioni →
+  Privacy e sicurezza → Modalità sviluppatore → ON → riavvio. Poi autorizza il certificato
+  in Impostazioni → Generali → VPN e gestione dispositivi.
+- **Scadenza 7 giorni** (account gratuito): si ri-installa con lo stesso comando, senza
+  reinserire la password; la sessione sta in `~/.config/xcross/grandslam-session.json`.
+- **Anisette**: `xcross` usa di default `https://mac-ani.jkcoxson.com` (può essere
+  sostituito con `--anisette-url` o `XCROSS_ANISETTE_URL`); per non dipendere da terzi si
+  può self-hostare `SideStore/omnisette-server`. Credenziali e password vanno solo ad Apple.
+- **Build dev**: stesso comando sull'IPA `dev` (`curve-unsigned-dev.ipa`), che carica il
+  bundle da Metro; per il loop di sviluppo non serve rifare la release a ogni modifica.
 
 ### 4.5 Fatti verificati su questo host (2026-12-13)
 
@@ -158,13 +184,33 @@ Comandi usati: `/etc/os-release`, `uname -m`, `docker info`, `docker compose ver
   L'UDID serve solo a runtime: **non scriverlo nel repo pubblico**.
 - **Prima build CI verde** su `xcode-27`: IPA `curve-unsigned-release.ipa` da **19 MB**,
   firmata con `DTSDKName=iphoneos27.1`, `main.jsbundle` embedded, `MinimumOSVersion=16.4`,
-  bundle id `com.pacchio1.curve`. Nessuna `_CodeSignature` (atteso: firma lato AltStore).
+  bundle id `com.pacchio1.curve`. Nessuna `_CodeSignature` (atteso: la firma la mette xcross).
+- **Primo install riuscito** con `xcross install` (App ID prefissato
+  `XCR-S2PR4QG8UP.com.pacchio1.curve`, firma `Apple Development`), certificato autorizzato,
+  Modalità sviluppatore attiva: l'app parte su iOS 27.2.1.
 - Node **24.22.3** e Java **25** già presenti (Homebrew): non usarli per il progetto,
   non disinstallarli.
 - **Bluefin** (portatile): non ancora ispezionato. In Fase 0 rilevare distro, package
   manager, Docker/Podman e stato di `gh`; non copiare i fatti del PC CachyOS.
 
 Se il prompt gira su un altro host, riesegui i comandi e aggiorna questa sezione nel report.
+
+### 4.6 UI: niente header nativo, SafeAreaView per schermata
+
+Su iOS 26/27 l'header di `react-native-screens` è **translucido** e disegnato **sopra**
+il contenuto: con `headerShown: true` la schermata parte sotto la status bar, il titolo si
+sovrappone al pulsante indietro e il primo elemento della lista finisce sotto l'header
+(verificato sul primo install: schermata «Test sensori» rotta). Regole per questo progetto:
+
+- `Stack screenOptions={{ headerShown: false }}` e intestazione disegnata dentro la schermata.
+- Ogni schermata: `<SafeAreaView edges={['top','bottom']}>` da `react-native-safe-area-context`,
+  poi `paddingHorizontal: Spacing.four` e `gap: Spacing.three`.
+- Navigazione: `router.push('/sensors')` su un `Pressable`; **non** `<Link>` con un `View`
+  figlio (il `Link` non stira i figli e il bottone collassa).
+- Pulsanti primari: `height: 52`, `borderRadius: 16`, `backgroundColor: theme.tint`
+  (nuovo colore in `src/constants/theme.ts`), testo bianco.
+- Testo con `type` del template (`title`, `subtitle`, `smallBold`) e `themeColor`
+  (`textSecondary`, `tint`); niente colori hardcoded tranne il bianco sui pulsanti.
 
 ## 5. CONTESTO, METRICHE E CORREZIONI
 
@@ -378,10 +424,10 @@ Obiettivo: arrivare **subito** a un'IPA installata, prima di scrivere le metrich
 6. **Checkpoint**: chiedi conferma prima di pushare (la repo è pubblica).
 7. `git push origin main` (il remote esiste già); `gh run watch`; correggi fino a run
    verde; verifica artifact e release. **Non** usare `gh repo create`: la repo esiste.
-8. **Checkpoint + azione fisica**: installa la development build via AltStore Classic
-   (fallback SideStore), attiva Modalità sviluppatore, avvia l'app e verifica il
-   collegamento a Metro. Controlla `idevicesyslog | grep -i curve`.
-9. **Prova anche la release**: build senza `expo-dev-client`, installala e avviala con
+8. **Checkpoint + azione fisica**: firma e installa con `xcross` (vedi 4.4), attiva
+   Modalità sviluppatore, avvia l'app e verifica il collegamento a Metro. Controlla
+   `idevicesyslog | grep -i curve`.
+9. **Prova anche la release**: IPA senza `expo-dev-client`, installala e avviala con
    Metro spento (o modalità aereo). Se chiede il server, il bundle non è embedded:
    correggi il workflow prima di proseguire.
 
@@ -451,8 +497,8 @@ limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi pas
 ## 9. CHECKPOINT (bloccanti)
 
 - **(a)** Prima di creare la repo pubblica e pushare.
-- **(b)** Prima di ogni azione fisica sull'iPhone (Affida, login Apple ID, install
-  AltStore/SideStore, Modalità sviluppatore, install IPA).
+- **(b)** Prima di ogni azione fisica sull'iPhone (Affida, login Apple ID con `xcross`,
+  Modalità sviluppatore, install IPA).
 - **(c)** Dopo la Fase 1: conferma che l'IPA è installata e l'app parte.
 - **(d)** Dopo la Fase 2: conferma la strategia background scelta.
 - **(e)** Se manca un dato critico (modello/versione iOS, auth `gh`, UDID), chiedi.
@@ -461,8 +507,8 @@ limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi pas
 ## 10. VINCOLI
 
 - Host: installa **solo** Docker (+ Compose), git, curl, jq, gh, `usbmuxd` +
-  `libimobiledevice`; per il refresh Wi-Fi anche `netmuxd` + `libavahi-compat-libdnssd`.
-  Niente Node/JDK/SDK sull'host (se già presenti, non usarli).
+  `libimobiledevice`, `pymobiledevice3` (venv) e `xcross`. Niente Node/JDK/SDK
+  sull'host (se già presenti, non usarli).
 - Repo **pubblica** obbligatoria per i runner macOS gratuiti; **zero segreti/token** in
   repo e workflow; mai credenziali Apple ID nel codice.
 - Build iOS solo su GitHub Actions: su Linux è impossibile.
@@ -478,8 +524,8 @@ limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi pas
 |---|---|---|
 | Runner macOS gratuito per repo pubbliche | prima run verde + minuti fatturati 0 | ripensare la pipeline (runner self-hosted/altro) |
 | Xcode 27 disponibile su runner gratuito | `xcodebuild -version` + `xcrun --sdk iphoneos --show-sdk-version` | fallback SDK 57 + `macos-15`, documentato |
-| IPA senza firma ri-firmabile da AltStore | prima install reale | provare SideStore o un AltServer Windows/Mac una tantum |
-| AltServer-Linux funziona su iOS 26/27 | install USB di AltStore | SideStore 0.7 / AltServer ufficiale |
+| IPA senza firma ri-firmabile con Apple ID gratuito | prima install reale con `xcross` | ripiego su un Mac in prestito (Xcode) o certificato a pagamento |
+| Anisette accettata da Apple | `xcross auth` completa login + 2FA | self-hostare `omnisette-server`, o certificato a pagamento |
 | `expo-sensors` basta per il foreground | spike 60 s ≥ 90 Hz | import CSV / modulo nativo |
 | Background IMU possibile | spike 5 min schermo spento | Sensor Logger + import, o stop e riprogetto |
 | Sync due telefoni con marker | test a casa con due device (v2) | correzione drift più aggressiva / merge manuale |
@@ -507,7 +553,7 @@ la pressione plantare non c'è; il cold drain della batteria è reale.
 4. Spike foreground ≥ 90 Hz per 60 s; evidenza di registrazione background riuscita.
 5. `npm test` verde con i test sintetici; import CSV reale senza crash.
 6. Repo pubblica, run Actions verde, artifact IPA > 1 MB, IPA su release.
-7. Dev build installata e avviata via AltStore (o SideStore) su iOS 26/27, log visibile.
+7. Dev build installata e avviata via `xcross` su iOS 26/27, log visibile.
 8. **Release build** (senza `expo-dev-client`) avviata senza Metro/PC, anche in modalità aereo.
 9. Report finale con checklist OK/FAIL, decisioni, soglie, limiti e prossimi passi.
 

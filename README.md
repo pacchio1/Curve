@@ -19,7 +19,8 @@ docker compose run --rm dev npx tsc --noEmit
 docker compose run --rm dev npx expo start --tunnel   # development build sull'iPhone
 ```
 
-La development build va installata sull'iPhone (AltStore/SideStore): non basta Expo Go.
+La development build va installata sull'iPhone (firma e install con `xcross`, Apple ID
+gratuito): non basta Expo Go. Vedi `env.md` FASE 4.
 
 ## Build iOS
 
