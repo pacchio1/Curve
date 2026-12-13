@@ -1,104 +1,506 @@
-Obiettivo
+# PROMPT — App "curve": misura del carving da IMU di due iPhone
 
-Costruire curve, app mobile (React Native + Expo, ultima SDK stabile) che stima la qualità del carving nello sci di discesa a partire dai dati IMU di due smartphone (uno per tibia), calcolando le metriche definite nella sezione "Contesto e fatti" (slip angle, edge angle, edge change, raggio, carico, vibrazione, simmetria, carving %). Montare su questo PC Linux l'ambiente completo per provarla gratis sul proprio iPhone senza Mac e senza Apple Developer Program: toolchain pesante in Docker, build IPA senza firma su GitHub Actions (runner macOS, gratis per repo pubbliche), install via AltStore + AltServer-Linux con firma gratuita Apple ID (app valida 7 giorni, re-sign automatico). Criterio di successo: run Actions verde con IPA > 1 MB su release pubblica, app installata e avviata sull'iPhone, AltServer attivo per il re-sign.
-Contesto e fatti
-Cosa misurano le app tipo Carv (il tuo riferimento)
+**Come si usa.** Apri l'agente nella root del repo, incolla questo file e allega:
+`env.md`, `Dockerfile`, `docker-compose.yml`, `build-ios.yml`.
+`env.md` è la specifica **autorevole dell'ambiente**: leggilo per intero prima di iniziare.
+Compila solo la tabella PARAMETRI; il resto è già deciso.
 
-Carv usa due sensori sugli attacchi/scarpone: un IMU (accelerometro+giroscopio) + una pedana di pressione. Le metriche note sono edge angle (con "early edging": picco angolo entro ~33% della curva), percentuale di carving, transizione degli spigoli, simmetria destra/sinistra, carico, G-force. La parte di pressione nel plantare non la puoi replicare con telefoni; la parte cinematica (IMU) sì, quasi tutta. È esattamente il campo della ricerca scientifica: esistono lavori validati che classificano curva tallonata vs carving da IMU (es. Salzburg Research, Neuwirth 2020; Snyder 2022 sull'edge angle; Martínez 2019 sulla rilevazione curve via giroscopio). Quindi non stai inventando niente, stai facendo "poor man's sports science".
-Setup pratico con 2 telefoni
+**Regola d'oro.** Non inventare numeri, versioni o fatti. Se un dato manca o un comando
+fallisce 3 volte, fermati, spiega e chiedi. Ogni azione fisica sull'iPhone richiede
+conferma esplicita. Non dichiarare "fatto" ciò che non è stato verificato con un comando
+o con un test.
 
-    Montaggio: uno per tasca. Fisso = fondamentale: un telefono che ondeggia in tasca produce dati inutili. La tibia in carving segue bene il rollio dello sci.
-    Acquisizione: phyphox (gratis, iOS/Android, export CSV) o Sensor Logger. Accel+gyro a 100 Hz basta per edge angle e slip; se puoi usare rate raw più alti (Android 200-500 Hz) misuri anche le vibrazioni. GPS a 1 Hz per velocità, barometro per il dislivello.
-    Modalità aereo per batteria e per non perdere campioni; batteria soffre il freddo, quindi dentro il pantalone, vicino al corpo.
-    Sincronizzazione tra i due telefoni: è il punto critico. Fai 3-4 colpi netti (bate/colpisci la protesi) con entrambi montati prima e dopo ogni sessione: allinei i log per cross-correlazione dei picchi. I clock di cristalli diversi derivano ~20-50 ppm, cioè fino a ~100-200 ms all'ora: appunto per questo il resync periodicamente, o correggi drift per tratti allineando gli edge-change.
+---
 
-Le metriche che contano per il carving (in ordine di importanza)
+## 1. RUOLO
 
-    Slip angle (angolo di deriva) — LA metrica del carving: angolo tra direzione dello sci e direzione della velocità. In carve puro è ~0-5°, tallonando 10-30°. Trucco che ti evita di dipendere dal GPS: in fase di carve la componente orizzontale della forza misurata punta al centro della curva, quindi la velocità è perpendicolare a quella direzione → slip = heading sci − direzione forza, calcolabile dal solo IMU.
-    Profilo dell'edge angle — rollio di ogni tibia rispetto al piano della pista (stima d'atteggiamento tipo filtro di Madgwick, e il giroscopio corregge l'accelerometro). Zeri di calibrazione: fermo con sci a spigolo zero su pista. Guardi: picco per curva, se la crescita è progressiva (buono) o a gradino (tallonamento), early vs late edging.
-    Qualità dell'edge change — zero crossing del yaw rate verticale = momento di cambio spigolo (è l'algoritmo validato di Martínez e colleghi). Misuri quanto velocemente il rollio attraversa lo zero: flip rapido e deciso = carving dinamico; pausa o pivoting lento = no.
-    Raggio di curva — r = v/ω (velocità GPS ÷ yaw rate) nel punto di massima inclinazione. Raggio costante durante la curva = carve; raggio che cambia bruscamente = tallonamento.
-    Profilo di carico (G) — forza totale lungo la normale alla pista: scarico alla transizione (0,2-0,5 g) → picco all'apice (1,5-2,5 g a seconda di velocità ed angolo). Con DUE telefoni: rapporto carico gamba esterna/interna come proxy del carico sugli sci (nel carving l'esterna domina chiaramente).
-    Indice di skid da vibrazione — RMS della banda alta (>20-30 Hz) dell'accelerometro: tallonando il cantuccio striscia sulla neve e vibra ampiamente, in carve è tutto più pulito. Richiede montaggio rigido.
-    Simmetria — confronta curve a destra vs sinistra (durata, edge angle di picco, carico) e i due telefoni tra loro. La maggior parte degli sciatori è asimmetrica: è la metrica più azionabile per migliorare.
-    Carving % — frazione del tempo di curva con slip < soglia e vibrazione bassa: la metrica "da app".
+Agisci come un piccolo team: **mobile engineer** (React Native/Expo, TypeScript, CI iOS)
++ **sport scientist** (IMU, cinematica dello sci). Prendi le decisioni tecniche ragionevoli
+e documentale nel report finale; chiedi solo per i dati critici e per le azioni fisiche.
+Il codice delle metriche deve essere **TypeScript puro, testabile senza telefono**.
 
-Come rendere tutto questo una valutazione
+## 2. OBIETTIVO
 
-Non fidarti delle soglie teoriche: calibrati da solo. Fai 5 tracce di carving puro (medie, spigoli netti) e 5 di tallonamento voluto, e guarda dove cadono le distribuzioni di slip angle e vibrazione: lì metti le soglie. Valida poi col video (un amico che filma 5-6 curve, o un telefono al petto) verificando che i confini di curva rilevati corrispondano a ciò che si vede.
-Cosa farai peggio di Carv
+Costruire **curve**, app iOS (React Native + Expo) che stima la qualità del carving nello
+sci da discesa a partire dai dati IMU di uno o due iPhone (uno per tibia), e montare la
+catena che la porta sull'iPhone senza Mac e senza Apple Developer Program:
 
-Pressione nel plantare (quindi equilibrio avanti/dietro e interno/esterno dentro il piede solo approssimati), feedback audio in tempo reale, e robustezza pratica (freddo, sync, rischio telefono in caduta — usa custodia imbottita). Però per valutare il carving — che è cinematicamente slip angle + edge angle + timing — due telefoni ben montati ti danno l'80% della storia, con la simmetria per-gamba come bonus.
-L'ambiente di sviluppo (l'"env" referenziato)
+1. ambiente host + Docker + toolchain come da `env.md`;
+2. app Expo SDK 58 con acquisizione live e import CSV;
+3. motore metriche in TypeScript con test su segnali sintetici;
+4. build IPA senza firma su GitHub Actions (runner macOS, repo pubblica);
+5. install via AltStore (fallback SideStore) con Apple ID gratuito;
+6. verifica end-to-end e report con limiti e comandi quotidiani.
 
-    Stack: React Native + Expo, ultima SDK stabile, template default. Flutter o Swift nativo solo se esplicitamente richiesto: si adattano le Fasi 2–3 (Flutter: container con flutter SDK e build a blocchi in CI; Swift nativo: si elimina Expo prebuild e si committa il progetto Xcode) e si segnala nel report.
-    Host Linux pulito: installare SOLO Docker, git, curl, jq, gh (se assente), usbmuxd + libimobiledevice6/utils (idevice_id, idevicesyslog, idevicescreenshot per parlare con l'iPhone via USB). Vietato Node/JDK/SDK sull'host: tutto nel container.
-    Container mobile-dev: da node:22-bookworm + OpenJDK 17 + python3/make/g++ (node-gyp) + Android SDK cmdline-tools (platform-tools, platforms;android-36, build-tools;36.0.0). docker-compose.yml con volume ./:/project, porte 8081 (Metro/Expo) e 19006 (Expo web), EXPO_NO_TELEMETRY=1, opzionale REACT_NATIVE_PACKAGER_HOSTNAME=<IP_LAN>.
-    Build iOS solo su GitHub Actions (impossibili su Linux): runner macos-15, gratuito e illimitato SOLO per repo pubbliche (private = minuti a pagamento, moltiplicatore ×10). Pipeline: checkout → setup-node 22 con cache npm → npm ci → npx expo prebuild -p ios --no-install → npx pod-install ios → xcodebuild con CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" → zip Payload/ in IPA → upload-artifact → pubblicazione IPA su GitHub Release (URL pubblico: serve a Safari in Fase 4). Trigger: push su main + workflow_dispatch.
-    Install sul telefono: AltServer-Linux (github.com/NyaMisty/AltServer-Linux; asset AltServer-x86_64 / -aarch64 / -armv7 / -i586, scegliere con uname -m) + AltStore; firma gratuita con Apple ID (se 2FA attiva: password specifica per app da appleid.apple.com); app valida 7 giorni, re-sign automatico finché AltServer è raggiungibile (iOS 17+: il refresh Wi-Fi a volte richiede un passaggio USB periodico — tenere il cavo a portata di mano).
-    Limiti Apple ID gratuito: max 3 app installate contemporaneamente, 10 App ID ogni 7 giorni (il re-sign di AltServer neutralizza la scadenza dei 7 giorni). Niente certificati enterprise comprati (revoca improvvisa). Zero segreti/token nella repo pubblica.
-    Modalità sviluppatore iOS 16+: compare solo dopo il primo sideload (Fase 4), poi Impostazioni → Privacy e sicurezza → ON → riavvio.
-    Insidie note: QR Expo dentro Docker → usare --tunnel o REACT_NATIVE_PACKAGER_HOSTNAME; scheme Xcode di default = campo name di app.json (verificare con xcodebuild -list -workspace ios/*.xcworkspace); CocoaPods preinstallato sui runner macOS (se mancante: sudo gem install cocoapods).
+### Definizione di "fatto"
 
-Fatti rilevati su questo host (verificati in sessione, 2026-12-13)
+- `docker compose run --rm dev node -v` → Node ≥ 22.13.
+- `npx expo config --type public` mostra SDK 58, `name=curve`, `ios.bundleIdentifier` impostato.
+- Spike sensori: rate effettivo ≥ 90 Hz in foreground per 60 s **e** una prova di
+  registrazione in background (schermo spento) riuscita, o con modulo nativo o con
+  Sensor Logger + import CSV. La scelta è documentata.
+- `npm test` verde con test sintetici del motore (curve, skid, edge change, carico,
+  vibrazione, buchi/rumore, L/R).
+- Import di un CSV reale (phyphox o Sensor Logger) produce una sessione con metriche
+  non-NaN e plausibili.
+- Run Actions verde, artifact IPA > 1 MB, IPA pubblicata su release.
+- App installata e avviata su iPhone iOS 26/27; log visibile con `idevicesyslog`.
+- **Build release** (senza `expo-dev-client`, bundle JS embedded) avviata **senza PC/Metro**,
+  anche in modalità aereo: è quella che si usa in montagna.
+- Report finale con checklist OK/FAIL, decisioni, soglie usate, limiti e prossimi passi.
 
-    OS: Debian GNU/Linux 13 (trixie), architettura x86_64 → comandi apt.
-    Presenti: git 2.47.3, curl, jq, sudo (richiede password), systemctl.
-    Assenti: Docker, gh, usbmuxd, libimobiledevice (idevice_id/idevicesyslog) → vanno installati in Fase 0.
-    Nessun device Apple rilevato su USB → l'iPhone non è collegato (o si lavora da un altro PC): serve l'azione fisica di Fase 0 prima di proseguire oltre la Fase 2.
+## 3. PARAMETRI
 
-Ipotesi da verificare (non dare per scontate)
+| Parametro | Valore | Note |
+|---|---|---|
+| `NOME_APP` | `curve` | minuscolo, senza spazi; cartella progetto, repo, scheme Xcode |
+| `REPO_GITHUB` | `pacchio1/curve` | repo **pubblica** (runner macOS gratuiti) |
+| `BUNDLE_ID` | `com.pacchio1.curve` | impostarlo in `app.json` **prima** del prebuild |
+| `SCHEME` | `curve` | verificare con `xcodebuild -list`, non assumere |
+| `HOST` | CachyOS (principale) + Bluefin (portatile) | rilevare sempre distro/arch in Fase 0 |
+| `IPHONE` | iOS 26 o 27 | modello da confermare in Fase 0 |
+| `STACK` | Expo SDK 58, RN 0.88, TypeScript strict | default template SDK 58 |
+| `LINGUA_UI` | italiano, minimale | termini tecnici in inglese dove utili |
+| `METRICHE_MVP` | tutte tranne simmetria/2 telefoni | simmetria e merge 2 phone in v2 |
+| `ACQUISIZIONE` | live foreground + import CSV | background obbligatorio: vedere Fase 2 |
+| `MERGE_2_PHONE` | export/import JSON offline | nessun backend |
+| `FIRMA_IOS` | AltStore Classic 2.3, fallback SideStore 0.7 | iOS 26/27 richiede versioni recenti |
+| `BUILD_FINALE` | release senza `expo-dev-client` | bundle JS embedded, funziona senza Metro/PC |
+| `VALIDAZIONE` | solo casa + sintetica | niente neve/video nell'MVP |
+| `SOGLIE` | configurabili, default non validati | nessuna soglia è "scientifica" finché non tarata |
 
-    Runner macOS gratuito per repo pubbliche — si verifica con la prima run verde di Fase 3 e controllando che i minuti fatturati restino 0; se l'account non ha accesso ai runner macOS, la pipeline va ripensata.
-    IPA senza firma accettata da AltStore — xcodebuild CODE_SIGNING_ALLOWED=NO CODE_SIGN_IDENTITY="" deve produrre un Payload che AltStore riesce a ri-firmare col profilo gratuito; da validare alla prima install reale (Fase 4).
-    Scheme Xcode = campo name di app.json — verificare con xcodebuild -list -workspace ios/*.xcworkspace prima del build; un nome con spazi/lettere accentate può rompere lo scheme: preferire NOME_APP minuscolo e senza spazi.
-    AltServer-Linux gira su Debian 13 — le dipendenze del README (usbmuxd, libimobiledevice, zenity) devono soddisfacibili dai pacchetti Debian; in caso di mancate release precompilate per questa distro, si compila dal sorgente o si usa l'asset AltServer-x86_64.
-    expo-sensors basta per le metriche — accelerometro/giroscopio via expo-sensors, GPS e barometro inclusi; se i rate o l'accesso in background non bastano, fallback = l'app importa i CSV di phyphox/Sensor Logger invece di campionare direttamente. Decisione da prendere dopo un test su telefono (Fase 4).
-    Sincronizzazione 2 telefoni sufficiente — colpi + cross-correlazione reggono per una sessione nonostante il drift ~20-50 ppm; si verifica con una sessione di prova a casa (camminata + scale) prima di portare tutto in montagna.
-    Batteria al freddo — i telefoni in modalità aereo loggano per una giornata di sci con ~30-50% di consumo extra da freddo; stimato, da misurare nella sessione di prova.
+## 4. AMBIENTE — `env.md` è la fonte autorevole
 
-Task (in ordine)
+Esegui le fasi di `env.md` per host, Docker, CI e deploy, con le deviazioni seguenti
+(validate il **2026-12-13**; se `env.md` e questa sezione divergono, vale questa sezione
+e la divergenza va riportata nel report).
 
-    Riempi i segnaposto (blocco in cima): NOME_APP e REPO_GITHUB — dati critici, chiedere conferma all'utente, non stimare.
-    Fase 0 — Ambiente host: cat /etc/os-release, uname -m (già rilevati: Debian 13, x86_64, apt); installare Docker + sudo usermod -aG docker $USER (poi re-login o newgrp docker) + verificare docker run --rm hello-world; installare usbmuxd, libimobiledevice6, libimobiledevice-utils, gh. Azione fisica: collegare iPhone via USB → toccare «Affida» sul telefono → verificare idevice_id -l stampa l'UDID.
-    Fase 1 — Scaffold del progetto: mkdir -p ~/dev && cd ~/dev; docker run --rm -v "$PWD":/out -w /out node:22-bookworm npx --yes create-expo-app@latest NOME_APP; verificare presenza package.json, app.json, package-lock.json (se manca il lockfile: docker run --rm -v "$PWD":/p -w /p node:22-bookworm npm install).
-    Fase 2 — Docker con tutte le librerie: creare Dockerfile e docker-compose.yml come specificato in "L'ambiente di sviluppo"; docker compose build (5–10 min la prima volta); verificare docker compose run --rm dev node -v && java -version && sdkmanager --list_installed | head.
-    Fase 3 — CI: build IPA su runner macOS: creare .github/workflows/build-ios.yml (trigger push main + workflow_dispatch, runner macos-15, pipeline della sezione env, artifact + GitHub Release); git init + .gitignore (node_modules/, .expo/, build/, Payload/) + commit iniziale; creare la repo pubblica e pushare (gh repo create REPO_GITHUB --public --source . --push; se gh non autenticato: stampare i passi di gh auth login o la creazione manuale dal browser); attendere run verde (gh run watch); se rossa: leggere i log, correggere, ri-puscare.
-    Fase 4 — Deploy: dall'IPA allo schermo dell'iPhone: installare e far girare AltServer-Linux in ~/opt/altserver (asset secondo uname -m, dipendenze del README, zenity se richiesto); azioni fisiche sul telefono: installare AltStore da AltServer con Apple ID gratuito, attivare Modalità sviluppatore (riavvio), aprire in Safari l'URL della release → scaricare IPA → Condividi → AltStore → installa (telefono sulla stessa Wi-Fi del PC o via USB, AltServer attivo); verificare con idevicesyslog | grep -i NOME_APP mentre l'app gira. Bonus consigliato: unit systemd per AltServer sempre attivo (re-sign automatico prima dei 7 giorni).
-    Fase 5 — Verifica finale e report: checklist di accettazione OK/FAIL, decisioni prese (distro, template, nomi, adattamenti), comandi quotidiani.
-    Checkpoint (attendere conferma utente prima di continuare): (a) prima di creare la repo pubblica e pushare (Fase 3); (b) prima di ogni azione fisica sul telefono (Affida, login Apple ID, install AltStore, Modalità sviluppatore, install IPA).
+### 4.1 Host: CachyOS (Arch) + Bluefin (Fedora atomic)
 
-Vincoli
+- **Rileva prima di agire**: `cat /etc/os-release`, `uname -m`, `command -v pacman rpm-ostree brew docker podman`.
+- **CachyOS/Arch**: `pacman`/`yay`. Docker + `docker-compose` + `usbmuxd` +
+  `libimobiledevice`; se un pacchetto non è nei repo ufficiali, usare AUR o `brew`, non forzare.
+- **Bluefin**: sistema immutabile (Universal Blue/Fedora atomic). Preferire `brew` per i CLI
+  e i container per la toolchain; evitare `rpm-ostree install` se non necessario. Eccezione:
+  se `usbmuxd` da brew non parte come servizio/udev, usa `rpm-ostree install usbmuxd` + riavvio. Docker o
+  Podman: verificare quale c'è e usare il comando corrispondente.
+- **Debian/Ubuntu** (se mai incontrato): apt, come in `env.md`.
+- `gh` può essere già installato ma **non autenticato**: `gh auth status`, poi `gh auth login`.
+- `usbmuxd` deve girare; `idevice_id -l` deve stampare l'UDID. Se `libimobiledevice` c'è
+  ma `idevice_id` fallisce, il problema è quasi sempre `usbmuxd`, non l'iPhone.
+- Non installare Node/JDK/SDK sull'host: usa il container. Se sono già presenti (es.
+  Node 24 e Java 25 da Homebrew), **non usarli** per il progetto e non disinstallarli.
 
-    Host: installare SOLO Docker, git, curl, jq, gh, usbmuxd + libimobiledevice. NIENTE Node/JDK/SDK sull'host: tutto nel container.
-    Repo pubblica obbligatoria (runner macOS gratis solo per pubbliche), MA zero segreti/token committati; mai mettere credenziali Apple ID nella repo o nei workflow.
-    Build iOS solo su GitHub Actions: impossibili su Linux; niente acquisto di certificati enterprise (rischio revoca improvvisa).
-    Deliverable = app mobile: niente full-stack web, niente build Next.js; la logica delle metriche vive in un modulo TypeScript puro dentro l'app.
-    Niente nuove dipendenze fuori dallo stack scelto (React Native + Expo) senza motivazione documentata nel report.
-    Dati critici mancanti (NOME_APP, REPO_GITHUB, auth gh, iPhone collegato): chiedere all'utente, non stimare.
-    Se lo stesso comando fallisce 3 volte: cambiare approccio, non insistere.
+### 4.2 Toolchain: Expo SDK 58 (non il default del CLI)
 
-Risorse e strumenti
+- SDK 58 è l'ultima stabile (15/10/2026, RN 0.88, iOS 27). Richiede **Node ≥ 22.13**
+  (o 24.3+/26+); l'immagine `node:22-bookworm` va bene, verifica `node -v` nel container.
+- `npx create-expo-app@latest` di default crea ancora **SDK 57**: usa
+  `--template default@sdk-58` e verifica `package.json` (`"expo": "~58.x"`).
+- Imposta in `app.json` prima del prebuild: `name`, `slug`, `scheme`,
+  `ios.bundleIdentifier`, `android.package`, `ios.supportsTablet` (false), e le stringhe
+  permessi (`NSMotionUsageDescription`, location se usata).
+- La build iOS richiede un **development build** (`expo-dev-client`), non Expo Go, perché
+  l'app deve includere il modulo di background e le capability native.
 
-    Sviluppo live (loop principale, nessuna build): docker compose run --rm dev npx expo start --tunnel → QR → app Expo Go dall'App Store. Se il QR punta a un IP sbagliato: decommentare REACT_NATIVE_PACKAGER_HOSTNAME=<IP_LAN> in docker-compose.yml.
-    Log dal telefono: idevicesyslog | grep -i NOME_APP; screenshot: idevicescreenshot shot.png; UDID: idevice_id -l.
-    CI: gh run watch; release: gh release view; creazione repo: gh repo create REPO_GITHUB --public --source . --push.
-    Verifica scheme: xcodebuild -list -workspace ios/*.xcworkspace (sul runner macOS o in un log di CI).
-    Riferimenti: getcarv.com/blog/how-carv-turns-your-skiing-into-data (metriche Carv); github.com/NyaMisty/AltServer-Linux; docs.expo.dev (create-expo-app, prebuild, expo-sensors); phyphox / Sensor Logger (acquisizione CSV); appleid.apple.com (password specifica per app con 2FA).
+### 4.3 CI: Xcode 27, non `macos-15`
 
-Output atteso
+- **Nessuno dei runner "vecchi" ha l'SDK iOS 27**: `macos-15` arriva a Xcode 26.3
+  (SDK iOS 26.2) e `macos-26` a Xcode 26.6 (SDK iOS 26.x). SDK 58 è costruito per
+  iOS 27, quindi l'unico runner gratuito corretto è **`xcode-27`** (arm64, Xcode 27.x +
+  SDK iOS 27.x): usa quello.
+- **Logga sempre** `xcodebuild -version` e `xcrun --sdk iphoneos --show-sdk-version`:
+  su `xcode-27` devono essere 27.x. Se lo SDK è 26.x, il runner è sbagliato.
+- Se `xcode-27` non fosse disponibile per il repo: fermati e proponi all'utente i due
+  fallback **documentati** — `macos-26` con Xcode 26 (build contro SDK iOS 26, accettando
+  di non avere i comportamenti iOS 27) oppure SDK 57 + `macos-15`. Nessun downgrade silenzioso.
+- Aggiorna le action: `actions/checkout@v7`, `actions/setup-node@v7`,
+  `actions/upload-artifact@v7` (le v4 sono vecchie).
+- Il workflow deve scoprire il workspace e lo scheme, non assumerli:
+  `xcodebuild -list -workspace ios/*.xcworkspace`, poi usa lo scheme trovato.
+- Pacchettizza cercando l'app prodotta nella cartella della configurazione scelta
+  (`build/Build/Products/{Debug,Release}-iphoneos/*.app`), non fidarti del nome `NOME_APP.app`.
+- Prevedi due profili: **dev** = build `Debug` con `expo-dev-client` che carica da Metro;
+  **release** = build `Release` senza `expo-dev-client`, con bundle JS embedded. Usa
+  `workflow_dispatch` per scegliere il profilo; pubblica su release **solo** la IPA
+  `release`. Attenzione: una build `Debug` senza Metro non parte — è normale, serve solo
+  al loop di sviluppo; quella che va in montagna è la `Release`.
 
-    Progetto Expo NOME_APP/ con Dockerfile, docker-compose.yml, .github/workflows/build-ios.yml, .gitignore.
-    Repo pubblica REPO_GITHUB con run Actions verde, artifact NOME_APP-unsigned-ipa (> 1 MB) e release contenente la IPA scaricabile.
-    App NOME_APP installata via AltStore sull'iPhone e avviata (icona + log in idevicesyslog).
-    AltServer attivo sul PC (idealmente unit systemd per il re-sign pre-7-giorni).
-    Report finale: checklist di accettazione con stato OK/FAIL per ogni criterio, decisioni prese (distro, template, nomi, eventuali adattamenti per Flutter/nativo), comandi quotidiani (sviluppo live, build iOS, log, screenshot).
+### 4.4 Firma: AltStore Classic 2.3, fallback SideStore 0.7
 
-Criteri di accettazione
+- **AltServer-Linux è fermo alla v0.0.5 (aprile 2022)**: può non funzionare su iOS 26/27.
+  Usalo solo per il primo install USB; se fallisce, **non insistere** oltre 3 tentativi.
+- Alternativa consigliata: **AltStore Classic 2.3** (iOS ≥ 17.4) con AltServer su
+  Windows/Mac una tantum se disponibile, oppure **SideStore 0.7.0-alpha** (pairing file
+  + StosVPN). Documenta quale percorso hai usato.
+- Per il refresh Wi-Fi su Linux servono `netmuxd` + `libavahi-compat-libdnssd`, non solo
+  `usbmuxd`: senza, il refresh wireless non funziona.
+- Limiti Apple ID gratuito: 3 app installate, 10 App ID ogni 7 giorni, scadenza 7 giorni;
+  la Modalità sviluppatore (iOS 16+) compare dopo il primo sideload e richiede riavvio.
 
-    docker run --rm hello-world OK e idevice_id -l stampa un UDID.
-    docker compose run --rm dev node -v → v22.x.
-    Repo pubblica creata e pushata, run Actions verde, artifact IPA > 1 MB, IPA pubblicata su release.
-    App installata e avviata sull'iPhone via AltStore.
-    AltServer attivo (o servizio systemd) per il re-sign.
-    Report finale consegnato con checklist, decisioni e comandi quotidiani.
+### 4.5 Fatti verificati su questo host (2026-12-13)
+
+Comandi usati: `/etc/os-release`, `uname -m`, `docker info`, `gh auth status`,
+`idevice_id -l`, `pacman -Q`.
+
+- **CachyOS** (`ID=cachyos`, `ID_LIKE=arch`), `x86_64`.
+- Docker **29.5.3** (server 29.10.1) attivo; utente `mark` già nel gruppo `docker`.
+- `gh` presente ma **token invalido** per `pacchio1` → rifare `gh auth login`.
+- `libimobiledevice 1.4.0` presente, **`usbmuxd` assente**; `idevice_id -l` →
+  *Unable to retrieve device list*. Nessun iPhone collegato.
+- Node **24.22.3** e Java **25** già presenti (Homebrew): non usarli per il progetto,
+  non disinstallarli.
+- **Bluefin** (portatile): non ancora ispezionato. In Fase 0 rilevare distro, package
+  manager, Docker/Podman e stato di `gh`; non copiare i fatti del PC CachyOS.
+
+Se il prompt gira su un altro host, riesegui i comandi e aggiorna questa sezione nel report.
+
+## 5. CONTESTO, METRICHE E CORREZIONI
+
+### 5.1 Cosa è replicabile con due telefoni
+
+Carv usa IMU + pedana di pressione. Con i telefoni possiamo replicare la parte
+**cinematica** (edge angle, edge change, slip, raggio, tempi, vibrazioni, carico come
+proxy), **non** la pressione plantare né l'equilibrio fine avanti/dietro e interno/esterno
+del piede. Non presentare il carico dei telefoni come "pressione sullo sci": è un proxy
+della gamba.
+
+Il riferimento scientifico esiste (classificazione carve/skid da IMU, edge angle,
+segmentazione curve via giroscopio). Cita le fonti nel report, ma non copiare metriche
+proprietarie di Carv e non spacciare soglie inventate per validate.
+
+### 5.2 Frame, preprocessing, calibrazione
+
+- **Frame**: telefono (accel/gyro) → mondo tramite filtro di atteggiamento (Madgwick o
+  complementare, puro TypeScript). Salva il quaternione o la matrice di rotazione.
+- **Montaggio**: telefono fissato alla tibia, orientamento sconosciuto. Calibra:
+  verticale dalla gravità; avanti dello sci da 3 s di scivolata dritta (o dal GPS se
+  disponibile); matrice per gamba destra/sinistra. Se la calibrazione manca, usa un
+  default e marca la sessione `calibrationConfidence: "low"`.
+- **Tempo**: usa i timestamp del sensore (monotonici); salva anche `tWall` e
+  `tMonotonic`. Ricampiona a passo uniforme (100 Hz) e conserva i buchi.
+- **Filtri**: passa-basso 15–20 Hz per l'atteggiamento; passa-alto 20 Hz per la vibrazione.
+- **Unità**: esplicite nel JSON (`m/s²` per accel, `rad/s` per gyro, `deg` per output).
+  Accetta in import sia `g` sia `m/s²` e converti.
+- **Gap**: se mancano campioni, interpola solo per la visualizzazione; per le metriche
+  scarta le finestre con gap > 10% o marcale come `quality: "low"`.
+
+### 5.3 Segmentazione curve
+
+- Yaw rate **verticale nel mondo** `ω_n` (giroscopio ruotato nel frame mondo).
+- Zero crossing con isteresi (±10°/s), durata minima 1.5 s, escursione minima 20°;
+  unisci frammenti separati da < 0.5 s; scarta i primi/ultimi 2 s e le fermate
+  (velocità < 2 m/s se disponibile).
+- Etichetta `side: "L" | "R"` dal segno di `ω_n`. Salva inizio/fine, durata, peak edge.
+
+### 5.4 Metriche MVP
+
+| Metrica | Calcolo | Output | Limite / nota |
+|---|---|---|---|
+| **Edge angle** | rollio dello sci attorno all'asse longitudinale, dal rollio della tibia, meno lo zero di calibrazione; correggi con la pendenza se stimabile | serie temporale, picco per curva, tempo al picco, `early/late` | la tibia non è lo sci: è una stima; lo zero su pista piana assorbe la pendenza |
+| **Edge change** | zero crossing di `ω_n`; qualità = roll rate al crossing e durata della transizione | durata, roll rate, smoothness | richiede buona stima dell'atteggiamento |
+| **Slip angle** | angolo tra heading dello sci e direzione del moto. Stima IMU: togli la gravità, prendi la componente orizzontale `a_c`; in carve stazionario la velocità è ⟂ ad `a_c`, quindi `slip ≈ 90° − angle(heading, a_c)`. Con GPS: `slip = angle(heading, course over ground)` se v > 3 m/s | deg per curva, % tempo sotto soglia | l'accelerazione tangenziale (frenata) sporca la stima IMU; il GPS è rumoroso a bassa velocità; usa il GPS per validare, non per l'MVP live |
+| **Raggio** | `r = v / ω_n` (ω in rad/s) alla massima inclinazione; alternativa `r = v² / abs(a_c)` | mediana, IQR, variabilità | serve la velocità GPS; senza GPS marca "non disponibile", non inventare |
+| **Carico G** | `G_total = abs(f) / 9.81`; `G_normal = abs(f·n̂) / 9.81` con `n̂` normale alla pista stimata | picco all'apice, minimo alla transizione, rapporto | è la gamba, non lo sci; la normale alla pista è stimata |
+| **Vibrazione / skid** | RMS dell'accelerometro passa-alto 20–45 Hz in finestre 0.5 s | RMS per curva, indice di skid | a 100 Hz il Nyquist è 50 Hz: sopra non misuri; serve montaggio rigido |
+| **Carving %** | frazione del tempo di curva con `slip ≤ θ_slip` e `vibrazione ≤ θ_vib` | % per curva e per sessione | dipende dalle soglie: rendile esplicite e configurabili |
+| **Simmetria (v2)** | confronto distribuzioni L vs R e, con 2 telefoni, carico esterno/interno | medie, differenze | fuori dall'MVP, ma il data model deve già avere `side` e `deviceRole` |
+
+Dati di contorno utili: numero curve, velocità media/max, dislivello (barometro/GPS),
+durata, rate effettivo, buchi, batteria.
+
+### 5.5 Soglie e calibrazione
+
+- Soglie in `config/thresholds.json` (es. `slipMaxDeg`, `vibrationMaxG`,
+  `minTurnDurationS`, `yawHysteresisDegS`, `minSpeedMps`). Valori iniziali plausibili,
+  **non validati**: scrivilo nell'UI e nel report.
+- Procedura di calibrazione (quando ci sarà la neve, non blocca l'MVP): 30 s fermo con
+  sci piatto, 3 scivolate dritte, 5 curve carve, 5 skid; salva le distribuzioni e proponi
+  le soglie. Nell'MVP: default + `thresholdsCalibrated: false`.
+- Correzione importante: **non** usare `slip = heading − direzione forza` senza il 90°;
+  è sbagliata di un quadrante. E non usare la forza totale come "centripeta" senza togliere
+  la gravità.
+
+## 6. SPECIFICA FUNZIONALE MVP
+
+### Schermate (italiano, minimali)
+
+1. **Home**: elenco sessioni, pulsante "Nuova sessione", stato permessi.
+2. **Registra**: calibrazione, countdown, rate Hz live, campioni, batteria, tempo,
+   avviso se rate < 80 Hz o buchi > 5%; stop e salvataggio.
+3. **Importa**: file picker CSV/JSON, preset phyphox/Sensor Logger, mappatura colonne,
+   anteprima prime righe, validazione unità.
+4. **Sessione**: riepilogo (curve, carving %, slip medio, picco edge, raggio, carico,
+   vibrazione), grafico, elenco curve con side e qualità.
+5. **Impostazioni**: soglie, unità, rate target, sorgente, export, info limiti.
+
+### Requisiti
+
+- **Live foreground** con `expo-sensors` (accel + gyro, `setUpdateInterval(10)`),
+  GPS opzionale (`expo-location`), barometro opzionale.
+- **Background obbligatorio**: vedi Fase 2. `expo-sensors` da solo non registra in
+  background: non fingere che lo faccia. Se il modulo nativo non è pronto, la sessione
+  in background si fa con Sensor Logger e si importa il CSV; l'app deve supportarlo.
+- **Due varianti**: **development build** = build `Debug` con `expo-dev-client` che carica
+  da Metro, per il loop di sviluppo; **release build** = build `Release` senza
+  `expo-dev-client`, con bundle JS embedded, per l'uso reale e per l'accettazione finale
+  (deve funzionare senza PC né Metro, anche in modalità aereo). Non consegnare come finale
+  una development build che chiede il server.
+- **Registrazione robusta**: scrivi NDJSON ogni 5 s (crash recovery), niente sessione
+  persa se l'app viene chiusa; riprendi o scarta con conferma.
+- **Import**: accetta CSV con header variabili; non crashare su righe malformate;
+  mostra riga/colonna dell'errore; converti `g`/`m/s²`.
+- **Export**: JSON della sessione (schema versionato) + CSV delle curve; share sheet.
+- **Privacy**: tutto locale, nessun account, nessun upload, nessuna analytics;
+  `EXPO_NO_TELEMETRY=1`. La posizione è opzionale e disattivabile.
+- **Nessun backend**, nessuna mappa, nessun login.
+
+### Non-obiettivi MVP
+
+- Simmetria L/R e merge dei due telefoni (v2, ma schema pronto).
+- Feedback audio in tempo reale.
+- Pressione plantare, equilibrio fine del piede.
+- Validazione scientifica su neve.
+
+## 7. ARCHITETTURA E DATA MODEL
+
+### Moduli
+
+```
+src/
+  engine/            # TypeScript puro: nessun import react-native/expo
+    types.ts
+    filters.ts       # ricampionamento, passa-basso/alto, gap
+    attitude.ts      # Madgwick/complementare, quaternioni
+    calibration.ts   # gravità, heading, matrice telefono→sci, L/R
+    segmentation.ts  # yaw rate, zero crossing, curve L/R
+    metrics/         # edgeAngle, edgeChange, slip, radius, load, vibration, carving
+    thresholds.ts
+    merge.ts         # v2: due sessioni, marker di sync
+  sensors/           # wrapper expo-sensors, GPS, barometro; modulo nativo opzionale
+  data/              # NDJSON, indice sessioni, parser CSV, export
+  ui/                # schermate e componenti
+  config/            # thresholds.json, preset import
+__tests__/           # test sintetici del motore
+```
+
+Mantieni la struttura del template (di norma `app/` con Expo Router): crea `src/engine`,
+`src/data`, `src/sensors`, `src/config` e importali dalle route; usa `src/ui/` solo per i
+componenti condivisi, senza ristrutturare il template.
+
+Regola di dipendenza: `engine/` non importa nulla di React Native/Expo e gira in Node
+sotto Jest (`jest-expo` come devDependency). Se ti serve una libreria in più
+(es. `react-native-svg` per i grafici), motivala nel report; niente dipendenze non necessarie.
+
+### Schema sessione (versionato)
+
+```json
+{
+  "schemaVersion": 1,
+  "id": "uuid",
+  "appVersion": "0.1.0",
+  "source": "live | csv | sensorlogger | phyphox",
+  "device": { "id": "uuid", "model": "iPhone…", "ios": "26.x", "role": "L | R | single" },
+  "startedAt": "ISO-8601",
+  "endedAt": "ISO-8601",
+  "sampleRateHz": 100,
+  "calibration": {
+    "gravity": [0, 0, -9.81],
+    "heading": [0, 1, 0],
+    "zeroEdgeDeg": 0,
+    "confidence": "high | low",
+    "thresholdsCalibrated": false
+  },
+  "syncMarkers": [ { "t": 12345, "note": "colpo 1" } ],
+  "samples": "raw/<id>.ndjson",
+  "turns": [
+    {
+      "index": 1, "side": "L",
+      "tStart": 12.3, "tEnd": 17.8, "durationS": 5.5,
+      "edgeAnglePeakDeg": 48.2, "edgeAngleRateDegS": 120.0,
+      "slipAngleDeg": 4.1, "radiusM": 14.8,
+      "loadPeakG": 1.9, "loadMinG": 0.4,
+      "vibrationRmsG": 0.08, "carvingPct": 82,
+      "quality": "high | low"
+    }
+  ],
+  "summary": {
+    "turns": 12, "carvingPct": 74, "slipMeanDeg": 5.2,
+    "edgePeakMeanDeg": 46.1, "radiusMedianM": 15.3,
+    "vibrationMeanG": 0.09, "effectiveRateHz": 98.7, "gapsPct": 0.4
+  }
+}
+```
+
+Salva i campioni grezzi in NDJSON (una riga per campione) e l'indice/metadati in JSON:
+con 100 Hz × 10 min sono 60k campioni, gestibili, ma non tenere tutto in memoria.
+
+## 8. PIANO A FASI
+
+### Fase 0 — Host, Docker, USB (da `env.md` Fase 0)
+
+1. Rileva distro/arch e adatta i comandi (Arch/Bluefin/Debian).
+2. Docker: verifica/installa, gruppo `docker`, `docker run --rm hello-world`.
+3. `usbmuxd` + `libimobiledevice` (e `gh`, `jq`); `gh auth status`.
+4. **Azione fisica**: collega l'iPhone, tocca «Affida», verifica `idevice_id -l` → UDID.
+
+**Verifica**: hello-world OK; `idevice_id -l` stampa un UDID; `gh auth status` OK.
+**Se manca l'iPhone**: fermati e chiedi; non proseguire con la CI come se fosse tutto pronto.
+
+### Fase 1 — Scaffold + catena di consegna (da `env.md` Fasi 1, 3, 4)
+
+Obiettivo: arrivare **subito** a un'IPA installata, prima di scrivere le metriche.
+
+1. Scaffold: `npx create-expo-app@latest curve --template default@sdk-58` (dentro Docker).
+2. Configura `app.json` (nome, slug, scheme, bundle id, package, permessi motion/location).
+3. Schermata minima: titolo "curve", versione, pulsante "Test sensori"; aggiungi
+   `expo-dev-client` per la development build.
+4. `Dockerfile` e `docker-compose.yml` come da `env.md`; `docker compose build`;
+   verifica `node -v` ≥ 22.13, `java -version`, `sdkmanager --list_installed`.
+5. CI: adatta `.github/workflows/build-ios.yml` (runner con Xcode 27, action v7,
+   bundle id, scoperta scheme/app); `git init`, `.gitignore`, commit.
+6. **Checkpoint**: chiedi conferma prima di creare la repo pubblica e pushare.
+7. `gh repo create pacchio1/curve --public --source . --push`; `gh run watch`;
+   correggi fino a run verde; verifica artifact e release.
+8. **Checkpoint + azione fisica**: installa la development build via AltStore Classic
+   (fallback SideStore), attiva Modalità sviluppatore, avvia l'app e verifica il
+   collegamento a Metro. Controlla `idevicesyslog | grep -i curve`.
+9. **Prova anche la release**: build senza `expo-dev-client`, installala e avviala con
+   Metro spento (o modalità aereo). Se chiede il server, il bundle non è embedded:
+   correggi il workflow prima di proseguire.
+
+**Verifica**: dev build collegata a Metro; release build avviata senza Metro; IPA > 1 MB;
+release pubblica.
+
+### Fase 2 — Spike sensori e background (timebox: 1 giorno)
+
+1. **Foreground**: registra 60 s accel+gyro a 10 ms; logga rate effettivo, timestamp,
+   buchi; esporta CSV. Richiesto ≥ 90 Hz effettivi.
+2. **Background A (zero codice)**: registra 5 min con schermo spento usando Sensor Logger;
+   esporta CSV; importalo nell'app e verifica continuità e rate.
+3. **Background B1 (poco codice)**: in development build, attiva gli aggiornamenti di
+   posizione in background (`expo-location`, `UIBackgroundModes: location`, permesso
+   "Sempre") e verifica se `expo-sensors` continua a emettere campioni a schermo spento.
+   Se regge 5 min, è la via più economica: nessun modulo nativo da scrivere.
+4. **Background B2 (modulo nativo)**: solo se B1 non regge. Modulo iOS con `CoreMotion` a
+   100 Hz (`CMSensorRecorder`/`CMMotionManager` su coda dedicata), `UIBackgroundModes`
+   (audio o location) e scrittura su file; verifica 5 min schermo spento.
+   B1/B2 sono hack accettabili solo perché l'app è sideloaded: non sono soluzioni da App Store.
+5. **Calibrazione**: prova fermo, scivolata dritta, curve a sinistra/destra (anche a piedi)
+   per validare frame e heading.
+6. **Decisione**: scegli A, B1 o B2, documenta rate/batteria/limiti e l'impatto sulla privacy
+   (permesso posizione "Sempre"). Se l'unica via è A (Sensor Logger + import), **chiedi
+   conferma all'utente**: cambia l'esperienza d'uso. Se nessuna funziona entro il timebox,
+   **fermati e riporta**: niente mock, niente "fatto".
+
+**Verifica**: evidenza di una registrazione in background riuscita + rate misurabile.
+**Checkpoint**: attendi conferma prima di costruire tutto il motore.
+
+### Fase 3 — Motore metriche + test sintetici
+
+Implementa in quest'ordine: ricampionamento/filtri → atteggiamento → calibrazione →
+segmentazione → metriche. Test obbligatori:
+
+- **Curva a raggio costante** (v=10 m/s, r=15 m): raggio stimato entro ±10%; slip < 5°.
+- **Skid** (slip 20°): slip stimato > 15°.
+- **Edge change**: onda di rollio con zero crossing noti; crossing e durata entro tolleranza.
+- **Carico**: picco/minimo attesi da un profilo sintetico.
+- **Vibrazione**: rumore in banda 25–40 Hz vs segnale pulito; RMS maggiore nel primo.
+- **Buchi/rumore**: 5% campioni mancanti e rumore gaussiano; niente NaN, qualità "low".
+- **L/R**: segnali speculari; etichette corrette.
+
+**Verifica**: `npm test` verde; test del motore eseguibili senza telefono; coverage
+ragionevole (≥ 80% statements su `engine/`). Prova anche un CSV reale importato.
+
+### Fase 4 — UI, storage, import/export
+
+Implementa le schermate, la registrazione, l'import con mappatura colonne, il riepilogo,
+le soglie, l'export e il round-trip JSON. Gestisci permessi, errori e crash recovery.
+
+**Verifica**: `npx tsc --noEmit`, lint e test verdi; sul telefono: registra, importa,
+esporta e re-importa; nessun crash con CSV sporco.
+
+### Fase 5 — Validazione a casa + report
+
+Protocollo minimo: 5 min di camminata, 2 rampe di scale, 10 curve a piedi (cambio
+direzione netto), un CSV di Sensor Logger, un test con due sessioni separate (senza merge).
+Confronta la segmentazione con un video fatto col telefono (anche solo per contare le curve).
+Installa la **release build** e ripeti il test in modalità aereo, senza Metro: è la
+condizione d'uso reale in montagna.
+
+Report finale: checklist OK/FAIL, decisioni (runner, SDK, firma, background), soglie usate,
+limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi passi
+(neve + video, simmetria, merge 2 telefoni).
+
+## 9. CHECKPOINT (bloccanti)
+
+- **(a)** Prima di creare la repo pubblica e pushare.
+- **(b)** Prima di ogni azione fisica sull'iPhone (Affida, login Apple ID, install
+  AltStore/SideStore, Modalità sviluppatore, install IPA).
+- **(c)** Dopo la Fase 1: conferma che l'IPA è installata e l'app parte.
+- **(d)** Dopo la Fase 2: conferma la strategia background scelta.
+- **(e)** Se manca un dato critico (modello/versione iOS, auth `gh`, UDID), chiedi.
+- **(f)** Se un comando fallisce 3 volte, cambia approccio e proponi l'alternativa.
+
+## 10. VINCOLI
+
+- Host: installa **solo** Docker (+ Compose), git, curl, jq, gh, `usbmuxd` +
+  `libimobiledevice`; per il refresh Wi-Fi anche `netmuxd` + `libavahi-compat-libdnssd`.
+  Niente Node/JDK/SDK sull'host (se già presenti, non usarli).
+- Repo **pubblica** obbligatoria per i runner macOS gratuiti; **zero segreti/token** in
+  repo e workflow; mai credenziali Apple ID nel codice.
+- Build iOS solo su GitHub Actions: su Linux è impossibile.
+- Deliverable = app mobile. Niente full-stack web, niente Next.js; la logica delle
+  metriche vive in TypeScript puro dentro l'app.
+- Niente dipendenze fuori dallo stack Expo/RN senza motivazione nel report.
+- Dati critici mancanti: chiedi, non stimare.
+- Non dichiarare "validato" ciò che è solo sintetico o non testato.
+
+## 11. IPOTESI E RISCHI DA VERIFICARE
+
+| Ipotesi | Come verificarla | Se fallisce |
+|---|---|---|
+| Runner macOS gratuito per repo pubbliche | prima run verde + minuti fatturati 0 | ripensare la pipeline (runner self-hosted/altro) |
+| Xcode 27 disponibile su runner gratuito | `xcodebuild -version` + `xcrun --sdk iphoneos --show-sdk-version` | fallback SDK 57 + `macos-15`, documentato |
+| IPA senza firma ri-firmabile da AltStore | prima install reale | provare SideStore o un AltServer Windows/Mac una tantum |
+| AltServer-Linux funziona su iOS 26/27 | install USB di AltStore | SideStore 0.7 / AltServer ufficiale |
+| `expo-sensors` basta per il foreground | spike 60 s ≥ 90 Hz | import CSV / modulo nativo |
+| Background IMU possibile | spike 5 min schermo spento | Sensor Logger + import, o stop e riprogetto |
+| Sync due telefoni con marker | test a casa con due device (v2) | correzione drift più aggressiva / merge manuale |
+| Soglie da letteratura | confronto con dati reali | taratura personale, default marcati "non validati" |
+| Batteria al freddo | misura nella prova | power bank/custodia, riduzione rate |
+
+Limiti fisici da scrivere nel report: a 100 Hz il Nyquist è 50 Hz (vibrazioni sopra non
+misurabili); il GPS a 1 Hz è lento e rumoroso a bassa velocità; la tibia non è lo sci;
+la pressione plantare non c'è; il cold drain della batteria è reale.
+
+## 12. OUTPUT ATTESO
+
+- Progetto `curve/` con `Dockerfile`, `docker-compose.yml`, `.github/workflows/build-ios.yml`,
+  `.gitignore`, app Expo SDK 58, `engine/` puro e test.
+- Repo `pacchio1/curve` pubblica con run Actions verde, artifact IPA > 1 MB e release.
+- App installata su iPhone iOS 26/27 e avviata; background risolto e documentato.
+- `config/thresholds.json` con default e note; export JSON/CSV funzionanti.
+- Report finale: checklist, decisioni, limiti, comandi quotidiani.
+
+## 13. CRITERI DI ACCETTAZIONE
+
+1. `docker run --rm hello-world` OK; `idevice_id -l` stampa un UDID.
+2. `docker compose run --rm dev node -v` → ≥ 22.13; `java -version` OK.
+3. `npx expo config --type public` → SDK 58, `ios.bundleIdentifier=com.pacchio1.curve`.
+4. Spike foreground ≥ 90 Hz per 60 s; evidenza di registrazione background riuscita.
+5. `npm test` verde con i test sintetici; import CSV reale senza crash.
+6. Repo pubblica, run Actions verde, artifact IPA > 1 MB, IPA su release.
+7. Dev build installata e avviata via AltStore (o SideStore) su iOS 26/27, log visibile.
+8. **Release build** (senza `expo-dev-client`) avviata senza Metro/PC, anche in modalità aereo.
+9. Report finale con checklist OK/FAIL, decisioni, soglie, limiti e prossimi passi.
+
+## 14. RISORSE
+
+- `env.md` (ambiente), `Dockerfile`, `docker-compose.yml`, `build-ios.yml` (riferimento).
+- Expo SDK 58: `docs.expo.dev/versions/v58.0.0/` (sensors, location, prebuild, dev client).
+- phyphox e Sensor Logger (export CSV, rate e background).
+- Carv blog (metriche divulgative, non specifica proprietaria).
+- Letteratura su carve/skid da IMU (Salzburg Research/Neuwirth, Snyder, Martínez).
+- AltStore Classic 2.3 / SideStore 0.7 / netmuxd / jitterbugpair.
+- `gh` docs per `gh auth login`, `gh repo create`, `gh run watch`.
