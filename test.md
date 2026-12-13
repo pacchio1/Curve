@@ -156,6 +156,9 @@ Comandi usati: `/etc/os-release`, `uname -m`, `docker info`, `docker compose ver
 - **iPhone collegato e fidato**: `iPhone 15 Pro` (`iPhone16,1`), **iOS 27.2.1** (`24B156`),
   `idevicepair validate` → SUCCESS, `idevice_id -l` stampa l'UDID.
   L'UDID serve solo a runtime: **non scriverlo nel repo pubblico**.
+- **Prima build CI verde** su `xcode-27`: IPA `curve-unsigned-release.ipa` da **19 MB**,
+  firmata con `DTSDKName=iphoneos27.1`, `main.jsbundle` embedded, `MinimumOSVersion=16.4`,
+  bundle id `com.pacchio1.curve`. Nessuna `_CodeSignature` (atteso: firma lato AltStore).
 - Node **24.22.3** e Java **25** già presenti (Homebrew): non usarli per il progetto,
   non disinstallarli.
 - **Bluefin** (portatile): non ancora ispezionato. In Fase 0 rilevare distro, package
