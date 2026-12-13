@@ -1,0 +1,16 @@
+services:
+  dev:
+    build: .
+    image: mobile-dev
+    working_dir: /project
+    stdin_open: true
+    tty: true
+    volumes:
+      - ./:/project        # il codice vive sull'host, il container è solo toolchain
+    ports:
+      - "8081:8081"        # Metro / Expo dev server
+      - "19006:19006"      # Expo web
+    environment:
+      - EXPO_NO_TELEMETRY=1
+      # Se il QR di Expo punta a un IP sbagliato, scommenta e metti l'IP LAN del PC:
+      # - REACT_NATIVE_PACKAGER_HOSTNAME=192.168.1.50
