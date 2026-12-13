@@ -77,7 +77,18 @@ jobs:
         run: npx tsc --noEmit
 
       - name: CocoaPods
-        run: npx pod-install ios
+        run: |
+          # Il CDN di CocoaPods (cdn.cocoapods.org) ogni tanto fallisce sui runner:
+          # riprova 3 volte prima di dichiarare rosso.
+          for i in 1 2 3; do
+            if npx pod-install ios; then
+              exit 0
+            fi
+            echo "pod install fallito (tentativo $i/3), riprovo tra 20 s..."
+            sleep 20
+          done
+          echo "pod install fallito 3 volte"
+          exit 1
 
       - name: Scopri workspace e scheme
         run: |
