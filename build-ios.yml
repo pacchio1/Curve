@@ -67,6 +67,9 @@ jobs:
         env:
           CI: 1
 
+      - name: Typecheck
+        run: npx tsc --noEmit
+
       - name: CocoaPods
         run: npx pod-install ios
 

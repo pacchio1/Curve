@@ -1,0 +1,6 @@
+# actionlint ha una lista statica di label e non conosce ancora `xcode-27`,
+# che e' pero' una label ufficiale GitHub (GA dal 15/10/2026).
+self-hosted-runner:
+  labels:
+    - xcode-27
+    - xcode-27-xlarge
