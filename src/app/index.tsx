@@ -1,7 +1,7 @@
 import Constants from 'expo-constants';
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/primary-button';
@@ -71,6 +71,16 @@ export default function HomeScreen() {
             <ThemedText type="small" themeColor="textSecondary">
               Per registrare a schermo spento serve il permesso “Sempre”.
             </ThemedText>
+            {permissions && !permissions.background && (
+              <Pressable
+                onPress={() => void Linking.openURL('app-settings:').catch(() => {})}
+                hitSlop={8}
+                accessibilityRole="button">
+                <ThemedText type="small" themeColor="tint">
+                  Apri Impostazioni →
+                </ThemedText>
+              </Pressable>
+            )}
           </ThemedView>
         </View>
 

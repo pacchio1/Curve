@@ -2,7 +2,7 @@ import Constants from 'expo-constants';
 import * as Device from 'expo-device';
 import { router } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, AppState, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { PrimaryButton } from '@/components/primary-button';
@@ -14,6 +14,7 @@ import { createSession, finalizeSession, type SessionWriter } from '@/data/sessi
 import type { SessionSummary } from '@/data/session-types';
 import { useBatteryLevel } from '@/hooks/use-battery';
 import {
+  getLocationPermissions,
   requestLocationPermissions,
   startBackgroundGps,
   stopBackgroundGps,
@@ -50,7 +51,9 @@ export default function RecordScreen() {
   const [gpsActive, setGpsActive] = useState(false);
   const [permissions, setPermissions] = useState<LocationPermissions | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [saved, setSaved] = useState<{ id: string; summary: SessionSummary } | null>(null);
+  const [saved, setSaved] = useState<{ id: string; summary: SessionSummary; gps: boolean } | null>(
+    null
+  );
 
   const recorderRef = useRef<ImuRecorder | null>(null);
   const writerRef = useRef<SessionWriter | null>(null);
@@ -99,6 +102,7 @@ export default function RecordScreen() {
   );
 
   const handleStop = useCallback(async () => {
+    const gpsWasActive = gpsActive;
     const result = stopRecorder('complete');
     await stopBackgroundGps();
     setGpsActive(false);
@@ -116,9 +120,9 @@ export default function RecordScreen() {
       gapPct: summary.gapPct,
       maxGapS: summary.maxGapS,
     });
-    setSaved({ id, summary });
+    setSaved({ id, summary, gps: gpsWasActive });
     setPhase('saved');
-  }, [stopRecorder]);
+  }, [gpsActive, stopRecorder]);
 
   const beginRecording = useCallback(
     async (gpsRequested: boolean) => {
@@ -218,6 +222,37 @@ export default function RecordScreen() {
     }
     setPermissions(perms);
 
+    if (!perms.background) {
+      // Senza "Sempre" iOS sospende il processo quando lo schermo si blocca:
+      // registrare lo stesso produrrebbe una sessione piena di buchi.
+      const continueWithout = await new Promise<boolean>((resolve) => {
+        Alert.alert(
+          perms.foreground ? 'Serve la posizione “Sempre”' : 'Posizione non autorizzata',
+          perms.foreground
+            ? 'Con “Durante l’uso” iOS sospende i sensori quando blocchi lo schermo. Imposta la posizione su “Sempre” e riprova.'
+            : 'La posizione tiene attiva la registrazione a schermo spento. Apri le Impostazioni e scegli “Sempre”.',
+          [
+            {
+              text: 'Apri Impostazioni',
+              onPress: () => {
+                void Linking.openURL('app-settings:').catch(() => {});
+                resolve(false);
+              },
+            },
+            {
+              text: 'Solo schermo acceso',
+              style: 'cancel',
+              onPress: () => resolve(true),
+            },
+          ],
+          { cancelable: true, onDismiss: () => resolve(false) }
+        );
+      });
+      if (!continueWithout) {
+        return;
+      }
+    }
+
     const gpsRequested = perms.background;
     setCountdown(COUNTDOWN_S);
     setPhase('countdown');
@@ -278,6 +313,26 @@ export default function RecordScreen() {
     };
   }, [clearCountdown, clearUiTimer, stopRecorder]);
 
+  // Permessi aggiornati all'apertura e al ritorno dalle Impostazioni.
+  useEffect(() => {
+    const refresh = () => {
+      getLocationPermissions()
+        .then((next) => {
+          if (mountedRef.current) {
+            setPermissions(next);
+          }
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        refresh();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
   // Scrivi su disco quando l'app va in background: crash recovery.
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (state) => {
@@ -312,6 +367,26 @@ export default function RecordScreen() {
             Accelerometro e giroscopio a {TARGET_HZ} Hz.
           </ThemedText>
         </View>
+
+        {permissions && !permissions.background && phase !== 'recording' && (
+          <ThemedView type="backgroundElement" style={styles.card}>
+            <ThemedText type="smallBold" themeColor="warning">
+              Posizione {permissions.foreground ? '“durante l’uso”' : 'non concessa'}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              Per registrare a schermo spento serve “Sempre”: senza, iOS sospende i sensori
+              appena blocchi il telefono.
+            </ThemedText>
+            <Pressable
+              onPress={() => void Linking.openURL('app-settings:').catch(() => {})}
+              hitSlop={8}
+              accessibilityRole="button">
+              <ThemedText type="small" themeColor="tint">
+                Apri Impostazioni →
+              </ThemedText>
+            </Pressable>
+          </ThemedView>
+        )}
 
         {error && (
           <ThemedView type="backgroundElement" style={styles.card}>
@@ -367,8 +442,12 @@ export default function RecordScreen() {
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
               {saved.summary.gapPct > WARN_GAP_PCT
-                ? 'Attenzione: molti buchi. Se lo schermo era spento, la strategia background non regge.'
-                : 'Segnale continuo: nessun buco rilevante.'}
+                ? saved.gps
+                  ? 'Molti buchi anche con GPS attivo: B1 non regge, serve il modulo nativo (B2).'
+                  : 'Molti buchi senza GPS in background: non è il test B1. Concedi “Sempre” e ripeti.'
+                : saved.gps
+                  ? 'Segnale continuo con GPS attivo: B1 regge.'
+                  : 'Segnale continuo, ma senza GPS in background: il test va ripetuto con “Sempre”.'}
             </ThemedText>
           </ThemedView>
         )}
@@ -396,10 +475,10 @@ export default function RecordScreen() {
           {phase === 'recording' && (
             <>
               <PrimaryButton label="Termina e salva" onPress={() => void handleStop()} />
-              {permissions && !permissions.background && (
-                <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
-                  Posizione “Sempre” non concessa: se blocchi lo schermo i campioni potrebbero
-                  fermarsi.
+              {!gpsActive && (
+                <ThemedText type="small" themeColor="warning" style={styles.note}>
+                  GPS in background non attivo: se blocchi lo schermo i campioni potrebbero
+                  fermarsi. Questo non è il test B1.
                 </ThemedText>
               )}
             </>

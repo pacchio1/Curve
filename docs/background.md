@@ -41,16 +41,33 @@ Preparazione:
 Test:
 
 1. Apri `curve` → **Nuova sessione** → **Inizia registrazione**.
-2. Aspetta 2–3 secondi che il rate si stabilizzi (deve essere ~100 Hz), poi **blocca lo
-   schermo** con il tasto laterale.
-3. Cammina o muoviti per **5 minuti** con il telefono in tasca/mano. Non stare fermo:
+2. Controlla che nella card ci sia **GPS: attivo in background**. Se dice “spento”, il permesso
+   è “Durante l’uso”: l'app blocca l'avvio e propone di aprire le Impostazioni. **Non forzare
+   il test**: senza GPS il risultato non è B1.
+3. Concedi il permesso “Sempre” (Impostazioni → Privacy → Localizzazione → `curve`).
+4. Aspetta 2–3 secondi che il rate si stabilizzi (~100 Hz), poi **blocca lo schermo** con il
+   tasto laterale.
+5. Cammina o muoviti per **5 minuti** con il telefono in tasca/mano. Non stare fermo:
    iOS può sospendere gli aggiornamenti di posizione quando non c'è movimento.
-4. Sblocca, riapri l'app e premi **Termina e salva**.
-5. Annota: durata, rate medio, % buchi, batteria finale, e cosa dice la card “Sessione
+6. Sblocca, riapri l'app e premi **Termina e salva**.
+7. Annota: durata, rate medio, % buchi, batteria finale, e cosa dice la card “Sessione
    salvata”.
 
 Ripeti una seconda volta **fermo** (telefono sul tavolo, schermo spento, 5 minuti): serve
 a distinguere “i sensori si fermano” da “iOS ferma la posizione perché non ti muovi”.
+
+## 2.1 Primo tentativo (14/12): non valido
+
+Primo test eseguito con posizione “Durante l’uso” (GPS spento):
+
+| Durata | Rate | Campioni | Buchi | Batteria |
+|---|---|---|---|---|
+| 8:00 | 16 Hz | 7864 | 83.3% | 40% |
+
+I campioni arrivano a raffiche quando il sistema ridà CPU all'app: è il comportamento
+atteso **senza** background mode. Il test **non dice nulla su B1** e va ripetuto con
+“Sempre”. Per questo la schermata ora impedisce di partire senza GPS attivo (o chiede
+esplicitamente di registrare “solo a schermo acceso”).
 
 ---
 
