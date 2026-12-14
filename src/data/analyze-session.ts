@@ -30,6 +30,7 @@ export function analyzeStoredSession(meta: SessionMeta): StoredAnalysis {
     {
       fs: meta.targetRateHz,
       startedAtMs: Number.isFinite(startedAtMs) && startedAtMs > 0 ? startedAtMs : undefined,
+      pauses: meta.pauses,
       gps,
     }
   );

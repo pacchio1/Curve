@@ -54,6 +54,7 @@ export default function RecordScreen() {
   const battery = useBatteryLevel();
 
   const [phase, setPhase] = useState<Phase>('idle');
+  const [paused, setPaused] = useState(false);
   const [role, setRole] = useState<DeviceRole>('single');
   const [countdown, setCountdown] = useState(COUNTDOWN_S);
   const [stats, setStats] = useState<StreamStatsSnapshot | null>(null);
@@ -98,17 +99,36 @@ export default function RecordScreen() {
       }
 
       const final = recorder.stop();
+      const pauses = recorder.getPauses();
       recorderRef.current = null;
       writer?.flush();
       writerRef.current = null;
 
       const summary = summaryFromStats(final);
-      finalizeSession(id, summary, status);
+      finalizeSession(id, summary, status, undefined, pauses);
       sessionIdRef.current = null;
       return { id, summary };
     },
     [clearUiTimer]
   );
+
+  const handlePause = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      return;
+    }
+    recorder.pause();
+    setPaused(true);
+  }, []);
+
+  const handleResume = useCallback(() => {
+    const recorder = recorderRef.current;
+    if (!recorder) {
+      return;
+    }
+    recorder.resume();
+    setPaused(false);
+  }, []);
 
   const handleStop = useCallback(async () => {
     const gpsWasActive = gpsActive;
@@ -119,6 +139,7 @@ export default function RecordScreen() {
       return;
     }
     const { id, summary } = result;
+    setPaused(false);
     setStats({
       samples: summary.samples,
       elapsedS: summary.durationS,
@@ -411,7 +432,13 @@ export default function RecordScreen() {
               {formatDuration(elapsed)}
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              {phase === 'recording' ? 'registrazione' : phase === 'saved' ? 'salvata' : 'pronta'}
+              {phase === 'recording'
+                ? paused
+                  ? 'in pausa'
+                  : 'registrazione'
+                : phase === 'saved'
+                  ? 'salvata'
+                  : 'pronta'}
             </ThemedText>
           </View>
 
@@ -487,6 +514,11 @@ export default function RecordScreen() {
 
           {phase === 'recording' && (
             <>
+              <PrimaryButton
+                label={paused ? 'Riprendi' : 'Pausa'}
+                variant="secondary"
+                onPress={paused ? handleResume : handlePause}
+              />
               <PrimaryButton label="Termina e salva" onPress={() => void handleStop()} />
               {!gpsActive && (
                 <ThemedText type="small" themeColor="warning" style={styles.note}>

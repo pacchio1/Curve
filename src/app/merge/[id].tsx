@@ -131,6 +131,18 @@ export default function MergeScreen() {
   const activeId = selectedId ?? (candidates.length === 1 ? candidates[0].id : null);
   const selected = candidates.find((session) => session.id === activeId) ?? null;
 
+  // Se una delle due sessioni ha gia' il ruolo (registrato o importato), l'altra
+  // gamba e' automaticamente l'opposta: niente domande.
+  const roleOf = (session: SessionMeta | null): 'left' | 'right' | null =>
+    session?.device.role === 'left' || session?.device.role === 'right'
+      ? session.device.role
+      : null;
+  const currentRole = roleOf(current);
+  const selectedRole = roleOf(selected);
+  const autoSide = currentRole ?? (selectedRole ? oppositeSide(selectedRole) : null);
+  const effectiveSide = autoSide ?? currentSide;
+  const rolesConflict = currentRole !== null && selectedRole !== null && currentRole === selectedRole;
+
   const runMerge = useCallback(() => {
     if (!current || !selected) {
       return;
@@ -140,8 +152,8 @@ export default function MergeScreen() {
     setTimeout(() => {
       try {
         const merged = mergeLegs(
-          legOf(current, currentSide),
-          legOf(selected, oppositeSide(currentSide))
+          legOf(current, effectiveSide),
+          legOf(selected, oppositeSide(effectiveSide))
         );
         setResult(merged);
       } catch (cause) {
@@ -151,15 +163,15 @@ export default function MergeScreen() {
         setBusy(false);
       }
     }, 50);
-  }, [current, currentSide, selected]);
+  }, [current, effectiveSide, selected]);
 
   const share = useCallback(() => {
     if (!current || !selected || !result) {
       return;
     }
     void shareMergedLegs({
-      left: currentSide === 'left' ? current : selected,
-      right: currentSide === 'right' ? current : selected,
+      left: effectiveSide === 'left' ? current : selected,
+      right: effectiveSide === 'right' ? current : selected,
       result,
     })
       .then((ok) => {
@@ -171,7 +183,7 @@ export default function MergeScreen() {
         console.warn('curve: export merge fallito', cause);
         Alert.alert('Export fallito', 'Non è stato possibile creare il file.');
       });
-  }, [current, currentSide, result, selected]);
+  }, [current, effectiveSide, result, selected]);
 
   if (!current) {
     return (
@@ -205,30 +217,53 @@ export default function MergeScreen() {
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
           <ThemedView type="backgroundElement" style={styles.card}>
-            <ThemedText type="smallBold">Questo telefono è la gamba</ThemedText>
-            <View style={styles.sideRow}>
-              {(['left', 'right'] as const).map((side) => {
-                const active = side === currentSide;
-                return (
-                  <Pressable
-                    key={side}
-                    onPress={() => {
-                      setCurrentSide(side);
-                      setResult(null);
-                    }}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.sideChip,
-                      active && { borderColor: theme.tint },
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText type="small" themeColor={active ? 'tint' : 'textSecondary'}>
-                      {side === 'left' ? 'Sinistra' : 'Destra'}
-                    </ThemedText>
-                  </Pressable>
-                );
-              })}
-            </View>
+            {autoSide !== null ? (
+              <>
+                <ThemedText type="smallBold">
+                  Questo telefono: gamba {autoSide === 'left' ? 'sinistra' : 'destra'}
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Dedotta dal ruolo dell&apos;altra sessione: l&apos;altra gamba è
+                  automaticamente {autoSide === 'left' ? 'destra' : 'sinistra'}.
+                </ThemedText>
+              </>
+            ) : (
+              <>
+                <ThemedText type="smallBold">Questo telefono è la gamba</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Nessuna delle due sessioni ha un ruolo salvato: scegli tu.
+                </ThemedText>
+                <View style={styles.sideRow}>
+                  {(['left', 'right'] as const).map((side) => {
+                    const active = side === currentSide;
+                    return (
+                      <Pressable
+                        key={side}
+                        onPress={() => {
+                          setCurrentSide(side);
+                          setResult(null);
+                        }}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          styles.sideChip,
+                          active && { borderColor: theme.tint },
+                          pressed && styles.pressed,
+                        ]}>
+                        <ThemedText type="small" themeColor={active ? 'tint' : 'textSecondary'}>
+                          {side === 'left' ? 'Sinistra' : 'Destra'}
+                        </ThemedText>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </>
+            )}
+            {rolesConflict && (
+              <ThemedText type="small" themeColor="warning">
+                Entrambe le sessioni dicono di essere la stessa gamba: controlla i ruoli o
+                riregistra una delle due.
+              </ThemedText>
+            )}
             <PrimaryButton
               label={importing ? 'Importo…' : 'Importa sessione altra gamba (JSON)'}
               variant="secondary"

@@ -98,6 +98,20 @@ export class StreamStats {
     }
   }
 
+  /**
+   * Esclude un intervallo di pausa: il prossimo campione non conta come buco
+   * e il rate recente non crolla.
+   */
+  skipPause(dtS: number): void {
+    if (!(dtS > 0) || this.lastT === null) {
+      return;
+    }
+    this.lastT += dtS;
+    for (let i = 0; i < this.recent.length; i += 1) {
+      this.recent[i] += dtS;
+    }
+  }
+
   /** Istantanea corrente. `now` (secondi) permette di misurare anche i silenzi. */
   snapshot(now?: number): StreamStatsSnapshot {
     if (this.firstT === null || this.lastT === null) {

@@ -79,6 +79,10 @@ export class ImuRecorder {
   private lastStatsAt = 0;
   private gyroClockOffset: number | null = null;
   private running = false;
+  private paused = false;
+  private pausedAtMs = 0;
+  private pausedAtT = 0;
+  private pauses: { startS: number; endS: number }[] = [];
 
   constructor(options: RecorderOptions = {}) {
     this.options = options;
@@ -90,6 +94,37 @@ export class ImuRecorder {
 
   get isRunning(): boolean {
     return this.running;
+  }
+
+  get isPaused(): boolean {
+    return this.paused;
+  }
+
+  /** Intervalli di pausa (secondi dall'inizio), per escluderli dall'analisi. */
+  getPauses(): { startS: number; endS: number }[] {
+    return this.pauses.map((pause) => ({ ...pause }));
+  }
+
+  /** Sospende la registrazione: i campioni arrivati nel frattempo si scartano. */
+  pause(): void {
+    if (!this.running || this.paused) {
+      return;
+    }
+    this.flush(false);
+    this.paused = true;
+    this.pausedAtMs = Date.now();
+    this.pausedAtT = this.lastT;
+  }
+
+  /** Riprende: la pausa non conta come buco ne' abbassa il rate. */
+  resume(): void {
+    if (!this.running || !this.paused) {
+      return;
+    }
+    const dt = Math.max(0, (Date.now() - this.pausedAtMs) / 1000);
+    this.paused = false;
+    this.stats.skipPause(dt);
+    this.pauses.push({ startS: this.pausedAtT, endS: this.pausedAtT + dt });
   }
 
   /** Verifica che accelerometro e giroscopio siano disponibili. */
@@ -114,6 +149,8 @@ export class ImuRecorder {
     }
 
     this.stats = new StreamStats({ targetHz: this.targetHz });
+    this.pauses = [];
+    this.paused = false;
     this.pending = [];
     this.gyroHistory = [];
     this.lastGyro = [0, 0, 0];
@@ -157,6 +194,11 @@ export class ImuRecorder {
       return this.stats.snapshot();
     }
 
+    if (this.paused) {
+      const dt = Math.max(0, (Date.now() - this.pausedAtMs) / 1000);
+      this.pauses.push({ startS: this.pausedAtT, endS: this.pausedAtT + dt });
+      this.paused = false;
+    }
     this.running = false;
     this.accelSub?.remove();
     this.gyroSub?.remove();
@@ -174,7 +216,7 @@ export class ImuRecorder {
   }
 
   getStats(): StreamStatsSnapshot {
-    if (!this.hasSample) {
+    if (!this.hasSample || this.paused) {
       return this.stats.snapshot();
     }
     // Estende l'elapsed fino ad ora: cosi' un blocco dei sensori si vede subito
@@ -200,6 +242,10 @@ export class ImuRecorder {
 
   private onAccel(x: number, y: number, z: number, timestampMs: number): void {
     if (!isFiniteVec(x, y, z)) {
+      return;
+    }
+
+    if (this.paused) {
       return;
     }
 

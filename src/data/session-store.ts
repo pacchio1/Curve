@@ -199,7 +199,8 @@ export function finalizeSession(
   id: string,
   summary: SessionSummary,
   status: SessionStatus = 'complete',
-  endedAt?: string | null
+  endedAt?: string | null,
+  pauses?: { startS: number; endS: number }[]
 ): SessionMeta | null {
   const meta = getSession(id);
   if (!meta) {
@@ -210,6 +211,7 @@ export function finalizeSession(
     status,
     endedAt: endedAt ?? new Date().toISOString(),
     summary,
+    ...(pauses && pauses.length > 0 ? { pauses } : {}),
   };
   writeMeta(updated);
   if (activeSessionId === id) {

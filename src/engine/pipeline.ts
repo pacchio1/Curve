@@ -35,6 +35,14 @@ export interface GpsPoint {
   altitude?: number | null;
   lat?: number | null;
   lon?: number | null;
+  /** Accuratezza orizzontale in metri, se nota. */
+  accuracy?: number | null;
+}
+
+export interface PauseInterval {
+  /** Secondi dall'inizio della registrazione. */
+  startS: number;
+  endS: number;
 }
 
 export interface AnalyzeOptions {
@@ -44,6 +52,8 @@ export interface AnalyzeOptions {
   /** Inizio sessione (epoch ms) per allineare i fix GPS. */
   startedAtMs?: number;
   gps?: readonly GpsPoint[];
+  /** Pause della registrazione: quegli intervalli non contano come buchi. */
+  pauses?: readonly PauseInterval[];
   /** Oltre questa percentuale di buchi la qualita' e' "low". Default 10. */
   maxGapPct?: number;
   /** Sotto questo rate la qualita' e' "low". Default 80. */
@@ -171,10 +181,20 @@ export function analyzeSession(
     return emptyAnalysis();
   }
 
-  const gaps = findGaps(t, fs);
+  const pauses = (options.pauses ?? []).filter(
+    (pause) => Number.isFinite(pause.startS) && Number.isFinite(pause.endS) && pause.endS > pause.startS
+  );
+  const pauseTotalS = pauses.reduce((sum, pause) => sum + (pause.endS - pause.startS), 0);
+  // Il rate e i buchi si misurano sul tempo attivo: la pausa non e' un buco.
+  const activeDurationS = Math.max(1 / fs, durationS - Math.min(durationS, pauseTotalS));
+  const gaps = findGaps(t, fs).filter((gap) => {
+    const startS = t[gap.afterIndex];
+    const endS = startS + gap.durationS;
+    return !pauses.some((pause) => startS >= pause.startS - 0.05 && endS <= pause.endS + 0.05);
+  });
   const gapDurationS = gaps.reduce((sum, gap) => sum + gap.durationS, 0);
-  const gapPct = Math.min(100, (100 * gapDurationS) / durationS);
-  const rateHz = effectiveRate(clean.length, durationS);
+  const gapPct = Math.min(100, (100 * gapDurationS) / activeDurationS);
+  const rateHz = effectiveRate(clean.length, activeDurationS);
 
   // Filtro passa-basso 18 Hz: toglie il rumore che confonde l'atteggiamento.
   const cutoff = 18;
@@ -229,36 +249,65 @@ export function analyzeSession(
         heading: p.heading ?? NaN,
       }));
 
-    const speedPoints = valid
+    let speedPoints = valid
       .filter((p) => Number.isFinite(p.speed) && p.speed >= 0)
       .map((p) => ({ t: p.t, value: p.speed }));
     let headingPoints = valid
       .filter((p) => Number.isFinite(p.heading) && p.heading >= 0)
       .map((p) => ({ t: p.t, value: p.heading }));
 
+    // Posizioni usabili: coordinate valide e accuratezza non pessima.
+    const positioned = options.gps
+      .filter(
+        (p) =>
+          Number.isFinite(p.tMs) &&
+          Number.isFinite(p.lat ?? NaN) &&
+          Number.isFinite(p.lon ?? NaN) &&
+          !((p.accuracy ?? 0) > 100)
+      )
+      .sort((a, b) => a.tMs - b.tMs);
+
+    const displacement = (a: GpsPoint, b: GpsPoint) => {
+      const dNorth = ((b.lat as number) - (a.lat as number)) * 111_320;
+      const dEast =
+        ((b.lon as number) - (a.lon as number)) *
+        111_320 *
+        Math.cos((((a.lat as number) + (b.lat as number)) / 2) * (Math.PI / 180));
+      return { dNorth, dEast, distance: Math.hypot(dNorth, dEast) };
+    };
+
     // Molti fix non hanno il campo heading: ricava la direzione dallo spostamento.
-    if (headingPoints.length === 0 && options.gps) {
-      const positioned = options.gps
-        .filter(
-          (p) =>
-            Number.isFinite(p.tMs) &&
-            Number.isFinite(p.lat ?? NaN) &&
-            Number.isFinite(p.lon ?? NaN)
-        )
-        .sort((a, b) => a.tMs - b.tMs);
+    if (headingPoints.length === 0) {
       for (let i = 1; i < positioned.length; i += 1) {
         const a = positioned[i - 1];
         const b = positioned[i];
-        const dNorth = ((b.lat as number) - (a.lat as number)) * 111_320;
-        const dEast =
-          ((b.lon as number) - (a.lon as number)) *
-          111_320 *
-          Math.cos((((a.lat as number) + (b.lat as number)) / 2) * (Math.PI / 180));
-        if (Math.hypot(dNorth, dEast) < 3) {
+        const { dNorth, dEast, distance } = displacement(a, b);
+        if (distance < 3) {
           continue; // fermo o GPS rumoroso: direzione inaffidabile
         }
         const deg = (Math.atan2(dEast, dNorth) * 180) / Math.PI;
         headingPoints.push({ t: ((a.tMs + b.tMs) / 2 - start) / 1000, value: (deg + 360) % 360 });
+      }
+    }
+
+    // iOS a volte da' speed = -1 anche in movimento: ricava la velocita' dai fix.
+    if (speedPoints.length === 0) {
+      for (let i = 1; i < positioned.length; i += 1) {
+        const a = positioned[i - 1];
+        const b = positioned[i];
+        const dt = (b.tMs - a.tMs) / 1000;
+        if (dt < 0.5 || dt > 30) {
+          continue;
+        }
+        const { distance } = displacement(a, b);
+        if (distance < 1) {
+          continue; // fermo o rumore sotto il metro
+        }
+        const speed = distance / dt;
+        if (speed > 45) {
+          continue; // oltre 160 km/h: salto GPS, non velocita' reale
+        }
+        speedPoints.push({ t: ((a.tMs + b.tMs) / 2 - start) / 1000, value: speed });
       }
     }
 

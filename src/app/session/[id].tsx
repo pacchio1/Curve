@@ -330,7 +330,11 @@ export default function SessionScreen() {
               <MetricBar range={METRIC_RANGES.slipDeg} value={Math.abs(metrics.slipMeanDeg)} />
               <MetricBar range={METRIC_RANGES.loadG} value={metrics.loadPeakG} />
               <MetricBar range={METRIC_RANGES.edgeDeg} value={metrics.edgeAngleMaxDeg} />
-              <MetricBar range={METRIC_RANGES.radiusM} value={metrics.radiusMeanM} unavailableLabel="serve GPS" />
+              <MetricBar
+                range={METRIC_RANGES.radiusM}
+                value={metrics.radiusMeanM}
+                unavailableLabel={meta?.gps ? 'GPS senza velocità' : 'serve GPS'}
+              />
               <MetricBar range={METRIC_RANGES.turnDurationS} value={metrics.turnDurationS} />
               <MetricBar
                 range={METRIC_RANGES.speedKmh}

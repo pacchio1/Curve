@@ -69,6 +69,8 @@ export interface SessionMeta {
   /** Calibrazione: popolata in Fase 4. */
   calibration: null;
   syncMarkers: { t: number; note: string }[];
+  /** Pause della registrazione (secondi dall'inizio): escluse da buchi e rate. */
+  pauses?: { startS: number; endS: number }[];
   summary: SessionSummary | null;
   turns: SessionTurn[];
 }

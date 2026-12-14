@@ -99,4 +99,28 @@ describe('analyzeSession', () => {
     expect(result.metrics.turns[0].radiusM).toBeLessThan(21);
     expect(Number.isFinite(result.metrics.radiusMeanM)).toBe(true);
   });
+
+  it('la pausa non conta come buco ne abbassa il rate', () => {
+    const samples = synthetic({ seconds: 6 });
+    // 2 s di pausa: i campioni mancano ma l'intervallo e dichiarato.
+    const withPause = samples.filter((s) => s.t < 2 || s.t >= 4);
+    const result = analyzeSession(withPause, { pauses: [{ startS: 2, endS: 4 }] });
+
+    expect(result.gapPct).toBeCloseTo(0, 6);
+    expect(result.metrics.rateHz).toBeCloseTo(FS, 1);
+    expect(result.quality).toBe('high');
+  });
+
+  it('ricava la velocita dai fix GPS quando speed manca (-1)', () => {
+    const startedAtMs = 1_700_000_000_000;
+    // ~50 m in 5 s verso nord = ~10 m/s, ma iOS da' speed = -1.
+    const gps: GpsPoint[] = [
+      { tMs: startedAtMs, lat: 45, lon: 7, speed: -1, heading: -1 },
+      { tMs: startedAtMs + 5000, lat: 45.00045, lon: 7, speed: -1, heading: -1 },
+    ];
+    const result = analyzeSession(synthetic({ seconds: 6 }), { gps, startedAtMs });
+
+    expect(result.metrics.speedMeanMps).toBeGreaterThan(8);
+    expect(result.metrics.speedMeanMps).toBeLessThan(12);
+  });
 });

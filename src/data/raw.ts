@@ -97,6 +97,9 @@ export function parseGpsNdjson(text: string): GpsPoint[] {
         speed?: unknown;
         heading?: unknown;
         alt?: unknown;
+        lat?: unknown;
+        lon?: unknown;
+        acc?: unknown;
       };
       if (typeof parsed.t !== 'number' || !Number.isFinite(parsed.t)) {
         continue;
@@ -106,6 +109,9 @@ export function parseGpsNdjson(text: string): GpsPoint[] {
         speed: typeof parsed.speed === 'number' ? parsed.speed : null,
         heading: typeof parsed.heading === 'number' ? parsed.heading : null,
         altitude: typeof parsed.alt === 'number' ? parsed.alt : null,
+        lat: typeof parsed.lat === 'number' ? parsed.lat : null,
+        lon: typeof parsed.lon === 'number' ? parsed.lon : null,
+        accuracy: typeof parsed.acc === 'number' ? parsed.acc : null,
       });
     } catch {
       // Riga GPS corrotta: la salta.
