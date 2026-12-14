@@ -127,27 +127,39 @@ export default function HomeScreen() {
         </ScrollView>
 
         <View style={styles.actions}>
-          <PrimaryButton
-            label="Nuova sessione"
-            onPress={() => router.push('/record')}
-            accessibilityLabel="Avvia una nuova registrazione"
-          />
-          <PrimaryButton
-            label="Importa CSV/JSON"
-            variant="secondary"
-            onPress={() => router.push('/import')}
-            accessibilityLabel="Importa una sessione da file"
-          />
-          <PrimaryButton
-            label="Test sensori"
-            variant="secondary"
-            onPress={() => router.push('/sensors')}
-          />
-          <PrimaryButton
-            label="Impostazioni"
-            variant="secondary"
-            onPress={() => router.push('/settings')}
-          />
+          <View style={styles.actionRow}>
+            <View style={styles.actionCell}>
+              <PrimaryButton
+                label="Nuova sessione"
+                onPress={() => router.push('/record')}
+                accessibilityLabel="Avvia una nuova registrazione"
+              />
+            </View>
+            <View style={styles.actionCell}>
+              <PrimaryButton
+                label="Importa CSV/JSON"
+                variant="secondary"
+                onPress={() => router.push('/import')}
+                accessibilityLabel="Importa una sessione da file"
+              />
+            </View>
+          </View>
+          <View style={styles.actionRow}>
+            <View style={styles.actionCell}>
+              <PrimaryButton
+                label="Test sensori"
+                variant="secondary"
+                onPress={() => router.push('/sensors')}
+              />
+            </View>
+            <View style={styles.actionCell}>
+              <PrimaryButton
+                label="Impostazioni"
+                variant="secondary"
+                onPress={() => router.push('/settings')}
+              />
+            </View>
+          </View>
         </View>
 
         <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
@@ -220,6 +232,13 @@ const styles = StyleSheet.create({
   },
   actions: {
     gap: Spacing.two,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  actionCell: {
+    flex: 1,
   },
   note: {
     textAlign: 'center',
