@@ -52,3 +52,5 @@ config/         soglie di default (thresholds.json)
 - `docs/background.md` — protocollo del test **schermo spento** (Fase 2) e come leggere
   rate/buchi per decidere tra B1 e modulo nativo
 - `docs/import.md` — formati **CSV/JSON** accettati dall'import, unità e round-trip export
+- `docs/report.md` — **report finale**: checklist dei criteri, decisioni, soglie, limiti,
+  comandi quotidiani e prossimi passi

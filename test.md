@@ -503,6 +503,10 @@ Report finale: checklist OK/FAIL, decisioni (runner, SDK, firma, background), so
 limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi passi
 (neve + video, simmetria, merge 2 telefoni).
 
+> **Esito (14/12)**: report in [`docs/report.md`](docs/report.md). Validazione a casa fatta
+> con sessioni reali (100 Hz, 0 buchi, anche in modalità aereo); resta da fare la prova
+> **sulla neve con video** per calibrare le soglie.
+
 ## 9. CHECKPOINT (bloccanti)
 
 - **(a)** Prima di creare la repo pubblica e pushare.

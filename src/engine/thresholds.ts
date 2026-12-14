@@ -15,7 +15,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   minTurnDurationS: 0.8,
   yawEnterRadS: 0.35,
   yawExitRadS: 0.12,
-  minTurnAngleDeg: 15,
+  // 45 invece di 15: i test a piedi (14/12) mostravano ~24 "curve" in 49 s con 15°,
+  // quasi tutte oscillazioni del passo; a 45° restano ~14. Una curva da sci ruota
+  // comunque molto di piu'. Valore comunque NON validato sulla neve.
+  minTurnAngleDeg: 45,
   mergeGapS: 0.5,
   minSpeedMps: 3,
 };
