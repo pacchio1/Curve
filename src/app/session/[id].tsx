@@ -16,6 +16,7 @@ import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export'
 import { importSessionFromPicker } from '@/data/import/quick';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
 import { turnStats } from '@/data/serialize';
+import { readGpsPoints } from '@/data/raw';
 import { deleteSession, getSession } from '@/data/session-store';
 import type { DeviceRole, SessionMeta, SessionTurn } from '@/data/session-types';
 
@@ -145,6 +146,11 @@ export default function SessionScreen() {
   const id = params.id;
 
   const [meta, setMeta] = useState<SessionMeta | null>(null);
+  const [gpsInfo, setGpsInfo] = useState<{
+    count: number;
+    accuracyM: number | null;
+    hasSpeed: boolean;
+  } | null>(null);
   const [analysis, setAnalysis] = useState<StoredAnalysis | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -162,6 +168,22 @@ export default function SessionScreen() {
       }
       if (!cancelled) {
         setMeta(stored);
+      }
+      if (stored.gps) {
+        const points = readGpsPoints(stored.id);
+        const accuracies = points
+          .map((point) => point.accuracy)
+          .filter((value): value is number => value !== null && value !== undefined && Number.isFinite(value));
+        if (!cancelled) {
+          setGpsInfo({
+            count: points.length,
+            accuracyM:
+              accuracies.length > 0
+                ? accuracies.reduce((sum, value) => sum + value, 0) / accuracies.length
+                : null,
+            hasSpeed: points.some((point) => Number.isFinite(point.speed ?? NaN) && (point.speed as number) >= 0),
+          });
+        }
       }
       try {
         const result = analyzeStoredSession(stored);
@@ -259,11 +281,13 @@ export default function SessionScreen() {
   const hasRaw = (analysis?.sampleCount ?? 0) > 0;
   const metrics = meta ? (analysis && hasRaw ? metricsFromAnalysis(meta, analysis) : metricsFromMeta(meta)) : null;
   const turns = analysis && hasRaw ? turnsFromAnalysis(analysis) : meta ? turnsFromMeta(meta.turns) : [];
-  const gpsUnavailableLabel = hasRaw
-    ? meta?.gps
-      ? 'GPS senza velocità'
-      : 'serve GPS'
-    : "non incluso nell'import";
+  const gpsUnavailableLabel = !hasRaw
+    ? "non incluso nell'import"
+    : !meta?.gps || gpsInfo?.count === 0
+      ? 'nessun fix GPS'
+      : !gpsInfo?.hasSpeed
+        ? 'GPS senza velocità'
+        : 'serve GPS';
   const tips: Tip[] = metrics
     ? tipsForMetrics({
         turnCount: metrics.turnCount,
@@ -365,6 +389,24 @@ export default function SessionScreen() {
               <ThemedText type="smallBold">Qualità dei dati</ThemedText>
               <MetricBar range={METRIC_RANGES.rateHz} value={metrics.rateHz} />
               <MetricBar range={METRIC_RANGES.gapPct} value={metrics.gapPct} />
+              {meta?.gps && (
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    GPS
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {!hasRaw
+                      ? "non incluso nell'import"
+                      : gpsInfo === null || gpsInfo.count === 0
+                        ? 'nessun fix salvato'
+                        : `${gpsInfo.count} fix${
+                            gpsInfo.accuracyM !== null
+                              ? ` · ~${gpsInfo.accuracyM.toFixed(0)} m`
+                              : ''
+                          }${gpsInfo.hasSpeed ? '' : ' · senza velocità'}`}
+                  </ThemedText>
+                </View>
+              )}
             </ThemedView>
 
             {tips.length > 0 && (
