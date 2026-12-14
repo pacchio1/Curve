@@ -53,10 +53,13 @@ export function turnRadiusM(speedMps: number, yawRateRadS: number): number {
   return speedMps / w;
 }
 
-/** Carico lungo un asse (per esempio la gamba), in g, gravita' esclusa. */
-export function loadAlongAxisG(linearAccel: Vec3, axis: Vec3): number {
-  return vDot(linearAccel, vNormalize(axis));
+/** Carico lungo un asse (per esempio la gamba), in g. */
+export function loadAlongAxisG(accelG: Vec3, axis: Vec3): number {
+  return vDot(accelG, vNormalize(axis));
 }
+
+/** Raggio oltre il quale la stima e' implausibile (v/ω rumoroso): meglio NaN. */
+export const MAX_PLAUSIBLE_RADIUS_M = 150;
 
 export interface TurnInputs {
   turn: Turn;
@@ -87,8 +90,12 @@ export function summarizeTurn(input: TurnInputs): TurnMetrics {
   const load: number[] = [];
   for (let i = startIndex; i <= endIndex; i++) {
     edge.push(edgeAngleDeg(skiNormalWorld[i]));
-    load.push(loadAlongAxisG(linearAccelWorld[i], legAxisWorld[i]));
+    // Forza specifica completa in g: accelerazione dinamica + gravita'. Il
+    // carico lungo la gamba include il peso del corpo, non solo la spinta.
+    const a = linearAccelWorld[i];
+    load.push(loadAlongAxisG([a[0], a[1], a[2] + 1], legAxisWorld[i]));
   }
+  const loadMaxG = nanMax(load.map((value) => Math.abs(value)));
 
   let edgeChange = 0;
   for (let i = 1; i <= endIndex - startIndex; i++) {
@@ -104,7 +111,10 @@ export function summarizeTurn(input: TurnInputs): TurnMetrics {
   // Senza direzione di moto lo slip non e' definibile: il frame mondo ha uno
   // yaw arbitrario (nessuna calibrazione di montaggio), non assumiamo X = moto.
   const slip = Number.isFinite(apexHeading) ? slipAngleDeg(apexHeading, apexAccel) : NaN;
-  const radius = turnRadiusM(apexSpeed, yawRate[apexIndex]);
+  const apexRadius =
+    apexSpeed >= input.thresholds.minSpeedMps ? turnRadiusM(apexSpeed, yawRate[apexIndex]) : NaN;
+  const radius =
+    Number.isFinite(apexRadius) && apexRadius <= MAX_PLAUSIBLE_RADIUS_M ? apexRadius : NaN;
 
   const vibration = bandPower(
     input.accelMagnitudeG.slice(startIndex, endIndex + 1),
@@ -127,6 +137,7 @@ export function summarizeTurn(input: TurnInputs): TurnMetrics {
     slipApexDeg: slip,
     radiusM: radius,
     loadApexG: load[apexIndex - startIndex] ?? NaN,
+    loadMaxG,
     vibrationG2: vibration,
     carving,
   };
@@ -152,11 +163,12 @@ export function summarizeSession(
     leftTurns: turns.filter((x) => x.side === 'left').length,
     rightTurns: turns.filter((x) => x.side === 'right').length,
     carvingPercent: measured.length > 0 ? (100 * carving) / measured.length : NaN,
-    slipMeanDeg: nanMean(turns.map((x) => x.slipApexDeg)),
+    // Media dei moduli: una frenata (slip negativo) non deve compensare una carve.
+    slipMeanDeg: nanMean(turns.map((x) => Math.abs(x.slipApexDeg))),
     edgeAngleMaxDeg: nanMax(turns.map((x) => x.edgeAngleMaxDeg)),
     radiusMeanM: nanMean(turns.map((x) => x.radiusM)),
     speedMeanMps,
-    loadPeakG: nanMax(turns.map((x) => Math.abs(x.loadApexG))),
+    loadPeakG: nanMax(turns.map((x) => x.loadMaxG)),
     vibrationMeanG2: nanMean(turns.map((x) => x.vibrationG2)),
     turns,
   };

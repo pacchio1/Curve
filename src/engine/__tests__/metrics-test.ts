@@ -91,7 +91,9 @@ describe('riepilogo curva e sessione', () => {
     near(m.edgeAngleMaxDeg, 20, 1e-6);
     near(m.slipApexDeg, 0, 1e-6);
     near(m.radiusM, 20, 1e-6);
-    near(m.loadApexG, 0, 1e-6); // asse gamba verticale, accelerazione laterale
+    // Asse gamba verticale: la gravita' pesa 1 g anche con accelerazione solo laterale.
+    near(m.loadApexG, 1, 1e-6);
+    near(m.loadMaxG, 1, 1e-6);
     expect(m.vibrationG2).toBeGreaterThan(0.01);
     expect(m.carving).toBe(true);
   });
@@ -132,7 +134,7 @@ describe('riepilogo curva e sessione', () => {
     expect(s.rightTurns).toBe(0);
     expect(s.carvingPercent).toBe(100);
     near(s.edgeAngleMaxDeg, 20, 1e-6);
-    near(s.loadPeakG, 0, 1e-6);
+    near(s.loadPeakG, 1, 1e-6);
   });
 
   test('riepilogo senza slip misurabile: carvingPercent e NaN', () => {

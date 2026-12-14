@@ -51,6 +51,7 @@ export interface SessionTurn {
   slipApexDeg: number | null;
   radiusM: number | null;
   loadApexG: number | null;
+  loadMaxG: number | null;
   vibrationG2: number | null;
   carving: boolean;
 }

@@ -12,7 +12,7 @@
 
 import { runMadgwick } from './attitude';
 import { effectiveRate, findGaps, lowPass } from './filters';
-import { qRotate, vNorm, vScale } from './math';
+import { qRotate, qYawDeg, vNorm, vRotateZ, vScale } from './math';
 import { summarizeSession, summarizeTurn } from './metrics';
 import { segmentOptionsFromThresholds, segmentTurns } from './segmentation';
 import { DEFAULT_THRESHOLDS } from './thresholds';
@@ -81,7 +81,8 @@ function finiteVec(v: Vec3): boolean {
   return Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
 }
 
-function movingAverage(values: readonly number[], window: number): number[] {
+/** Media mobile centrata (fase nulla): adatta allo smoothing offline. */
+function movingAverageCentered(values: readonly number[], window: number): number[] {
   if (window <= 1) {
     return [...values];
   }
@@ -100,6 +101,61 @@ function movingAverage(values: readonly number[], window: number): number[] {
 function emptyAnalysis(): SessionAnalysis {
   const metrics = summarizeSession(0, 0, 0, 0, []);
   return { metrics, quality: 'low', gapPct: 100, usedSamples: 0, turnWindows: [] };
+}
+
+/**
+ * Interpola l'heading (gradi) srotolando i giri: tra 350 e 10 gradi deve passare
+ * per 360/0, non per 180.
+ */
+export function interpolateHeadingAtTimes(
+  points: readonly { t: number; value: number }[],
+  times: readonly number[]
+): number[] {
+  if (points.length === 0) {
+    return times.map(() => NaN);
+  }
+  const unwrapped: { t: number; value: number }[] = [];
+  for (const point of points) {
+    const previous = unwrapped[unwrapped.length - 1];
+    const value =
+      previous === undefined
+        ? point.value
+        : point.value + 360 * Math.round((previous.value - point.value) / 360);
+    unwrapped.push({ t: point.t, value });
+  }
+  return interpolateAtTimes(unwrapped, times).map((value) =>
+    Number.isFinite(value) ? ((value % 360) + 360) % 360 : NaN
+  );
+}
+
+/**
+ * Offset di yaw tra frame mondo di Madgwick e direzione di moto GPS.
+ * Il frame mondo ha yaw arbitrario: la media circolare di (heading GPS - yaw
+ * telefono) assorbe il montaggio e allinea i due riferimenti.
+ */
+export function estimateWorldHeadingOffset(
+  quats: readonly { 0: number; 1: number; 2: number; 3: number }[],
+  headingDeg: readonly number[]
+): number {
+  let sumCos = 0;
+  let sumSin = 0;
+  const n = Math.min(quats.length, headingDeg.length);
+  for (let i = 0; i < n; i += 1) {
+    if (!Number.isFinite(headingDeg[i])) {
+      continue;
+    }
+    const yaw = qYawDeg(quats[i] as [number, number, number, number]);
+    if (!Number.isFinite(yaw)) {
+      continue;
+    }
+    const delta = ((headingDeg[i] - yaw) * Math.PI) / 180;
+    sumCos += Math.cos(delta);
+    sumSin += Math.sin(delta);
+  }
+  if (sumCos === 0 && sumSin === 0) {
+    return NaN;
+  }
+  return Math.atan2(sumSin, sumCos);
 }
 
 /** Interpola una serie GPS (tempi in secondi) sul tempo `t`; NaN fuori range. */
@@ -315,21 +371,33 @@ export function analyzeSession(
       speedMps = interpolateAtTimes(speedPoints, t);
     }
     if (headingPoints.length > 0) {
-      headingDeg = interpolateAtTimes(headingPoints, t);
+      headingDeg = interpolateHeadingAtTimes(headingPoints, t);
     }
   }
 
   // Media mobile ~0.15 s: lo yaw grezzo alterna segno a ogni passo e spezzava le curve.
-  const smoothedYawRate = movingAverage(yawRate, Math.max(1, Math.round(rateHz * 0.15)));
+  const smoothedYawRate = movingAverageCentered(yawRate, Math.max(1, Math.round(rateHz * 0.15)));
+  // Allinea il frame mondo alla direzione di moto GPS: senza, lo slip confronta
+  // un bearing geografico con accelerazioni in un frame a yaw arbitrario.
+  let linearAccelForMetrics = linearAccelWorld;
+  let legAxisForMetrics = legAxisWorld;
+  if (headingDeg) {
+    const offset = estimateWorldHeadingOffset(quats, headingDeg);
+    if (Number.isFinite(offset) && Math.abs(offset) > 1e-6) {
+      linearAccelForMetrics = linearAccelWorld.map((v) => vRotateZ(v, offset));
+      legAxisForMetrics = legAxisWorld.map((v) => vRotateZ(v, offset));
+    }
+  }
+
   const turns = segmentTurns(t, smoothedYawRate, segmentOptionsFromThresholds(thresholds));
   const turnMetrics = turns.map((turn) =>
     summarizeTurn({
       turn,
       t,
       yawRate: smoothedYawRate,
-      linearAccelWorld,
+      linearAccelWorld: linearAccelForMetrics,
       skiNormalWorld,
-      legAxisWorld,
+      legAxisWorld: legAxisForMetrics,
       accelMagnitudeG,
       speedMps,
       headingDeg,

@@ -42,7 +42,7 @@ function legFromAnalysis(meta: SessionMeta, analysis: StoredAnalysis): MergeLeg 
         endS: window.endS,
         apexS: window.apexS,
         edgeAngleMaxDeg: turn?.edgeAngleMaxDeg ?? NaN,
-        loadApexG: turn?.loadApexG ?? NaN,
+        loadApexG: turn?.loadMaxG ?? turn?.loadApexG ?? NaN,
         durationS: turn?.durationS ?? NaN,
       };
     }),
@@ -60,7 +60,7 @@ function legFromMeta(meta: SessionMeta): MergeLeg {
       endS: turn.tEnd ?? NaN,
       apexS: turn.apexT ?? NaN,
       edgeAngleMaxDeg: turn.edgeAngleMaxDeg ?? NaN,
-      loadApexG: turn.loadApexG ?? NaN,
+      loadApexG: turn.loadMaxG ?? turn.loadApexG ?? NaN,
       durationS: turn.durationS ?? NaN,
     })),
   };

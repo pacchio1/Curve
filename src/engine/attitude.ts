@@ -7,6 +7,7 @@
  * inertial/magnetic sensor arrays", 2010. Implementazione indipendente.
  */
 
+import { initialAttitude } from './calibration';
 import { IDENTITY_QUAT, qMultiply, qNormalize, vNormalize } from './math';
 import type { Quat, Vec3 } from './types';
 
@@ -88,7 +89,9 @@ export function runMadgwick(
   beta = 0.1,
 ): Quat[] {
   const out: Quat[] = [];
-  let q: Quat = IDENTITY_QUAT;
+  // Parte gia' "in piedi" sulla prima accelerazione: meno transitorio iniziale.
+  let q: Quat =
+    samples.length > 0 ? initialAttitude(vNormalize(samples[0].accel)) : IDENTITY_QUAT;
   for (let i = 0; i < samples.length; i++) {
     const dt = i === 0 ? 0 : samples[i].t - samples[i - 1].t;
     q = madgwickStep(q, samples[i].gyro, samples[i].accel, dt, beta);

@@ -15,9 +15,10 @@ export const DEFAULT_THRESHOLDS: Thresholds = {
   minTurnDurationS: 0.8,
   yawEnterRadS: 0.35,
   yawExitRadS: 0.12,
-  // 45 invece di 15: i test a piedi (14/12) mostravano ~24 "curve" in 49 s con 15°,
-  // quasi tutte oscillazioni del passo; a 45° restano ~14. Una curva da sci ruota
-  // comunque molto di piu'. Valore comunque NON validato sulla neve.
+  // 30 invece di 15: i test a piedi (14/12) mostravano ~24 "curve" in 49 s con 15°,
+  // quasi tutte oscillazioni del passo; con lo yaw rate mediato a ~0.15 s e 30°
+  // i due telefoni di prova contano lo stesso numero di curve (6 vs 6).
+  // Una curva da sci ruota comunque molto di piu'. NON validato sulla neve.
   minTurnAngleDeg: 30,
   mergeGapS: 0.5,
   minSpeedMps: 3,

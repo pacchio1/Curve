@@ -159,6 +159,7 @@ export function buildTurnsCsvFromTurns(meta: SessionMeta, turns: readonly Sessio
     'slipApexDeg',
     'radiusM',
     'loadApexG',
+    'loadMaxG',
     'vibrationG2',
     'carving',
   ].join(',');
@@ -176,6 +177,7 @@ export function buildTurnsCsvFromTurns(meta: SessionMeta, turns: readonly Sessio
     csvCell(turn.slipApexDeg),
     csvCell(turn.radiusM),
     csvCell(turn.loadApexG, 3),
+    csvCell(turn.loadMaxG, 3),
     csvCell(turn.vibrationG2, 5),
     turn.carving ? 'true' : 'false',
   ].join(','));

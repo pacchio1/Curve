@@ -92,6 +92,13 @@ export function qFromAxisAngle(axis: Vec3, angleRad: number): Quat {
   return [Math.cos(half), n[0] * s, n[1] * s, n[2] * s];
 }
 
+/** Ruota un vettore attorno a Z mondo di `angleRad` (per allineare frame). */
+export function vRotateZ(v: Vec3, angleRad: number): Vec3 {
+  const c = Math.cos(angleRad);
+  const s = Math.sin(angleRad);
+  return [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+}
+
 /** Ruota il vettore v (frame body) nel frame world. */
 export function qRotate(q: Quat, v: Vec3): Vec3 {
   // v' = q * v * q^-1, ottimizzato in forma v' = v + 2w(qv x v) + 2qv x (qv x v)

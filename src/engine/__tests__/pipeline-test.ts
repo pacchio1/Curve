@@ -1,4 +1,10 @@
-import { analyzeSession, type AnalyzeSample, type GpsPoint } from '../pipeline';
+import {
+  analyzeSession,
+  estimateWorldHeadingOffset,
+  interpolateHeadingAtTimes,
+  type AnalyzeSample,
+  type GpsPoint,
+} from '../pipeline';
 import type { Vec3 } from '../types';
 
 const FS = 100;
@@ -98,6 +104,42 @@ describe('analyzeSession', () => {
     expect(result.metrics.turns[0].radiusM).toBeGreaterThan(17);
     expect(result.metrics.turns[0].radiusM).toBeLessThan(21);
     expect(Number.isFinite(result.metrics.radiusMeanM)).toBe(true);
+  });
+
+  it('interpola l heading srotolando il giro (350 -> 10 passa per 0, non 180)', () => {
+    const values = interpolateHeadingAtTimes(
+      [
+        { t: 0, value: 350 },
+        { t: 2, value: 10 },
+      ],
+      [0, 1, 2]
+    );
+    expect(values[0]).toBeCloseTo(350, 6);
+    expect(values[1]).toBeCloseTo(0, 6);
+    expect(values[2]).toBeCloseTo(10, 6);
+  });
+
+  it('stima l offset di yaw tra frame mondo e heading GPS (media circolare)', () => {
+    const identity = [
+      [1, 0, 0, 0],
+      [1, 0, 0, 0],
+    ] as [number, number, number, number][];
+    const offset = estimateWorldHeadingOffset(identity, [0, 90]);
+    expect((offset * 180) / Math.PI).toBeCloseTo(45, 6);
+    expect(Number.isNaN(estimateWorldHeadingOffset(identity, [NaN]))).toBe(true);
+  });
+
+  it('raggio NaN sotto la velocita minima', () => {
+    const startedAtMs = 1_700_000_000_000;
+    const gps: GpsPoint[] = [
+      { tMs: startedAtMs, speed: 1, heading: 0 },
+      { tMs: startedAtMs + 6000, speed: 1, heading: 0 },
+    ];
+    const result = analyzeSession(
+      synthetic({ seconds: 6, yawRateRadS: Math.PI / 6, turnFromS: 1.5, turnToS: 4.5 }),
+      { gps, startedAtMs }
+    );
+    expect(result.metrics.turns[0].radiusM).toBeNaN();
   });
 
   it('la pausa non conta come buco ne abbassa il rate', () => {

@@ -65,8 +65,10 @@ export interface TurnMetrics {
   slipApexDeg: number;
   /** Raggio stimato all'apice, in metri (NaN senza GPS). */
   radiusM: number;
-  /** Carico lungo la gamba all'apice, in g, gravita' esclusa. */
+  /** Carico lungo la gamba all'apice, in g (forza specifica completa). */
   loadApexG: number;
+  /** Carico massimo (modulo) sull'intera curva, in g. */
+  loadMaxG: number;
   /** Potenza della banda 20-45 Hz durante la curva, in g^2. */
   vibrationG2: number;
   /** Classificazione carve/skid in base alle soglie. */

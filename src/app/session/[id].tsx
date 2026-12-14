@@ -110,6 +110,7 @@ interface TurnRow {
   edgeAngleMaxDeg: number | null;
   slipApexDeg: number | null;
   loadApexG: number | null;
+  loadMaxG: number | null;
   carving: boolean;
 }
 
@@ -120,6 +121,7 @@ function turnsFromAnalysis(analysis: StoredAnalysis): TurnRow[] {
     edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
     slipApexDeg: turn.slipApexDeg,
     loadApexG: turn.loadApexG,
+    loadMaxG: turn.loadMaxG,
     carving: turn.carving,
   }));
 }
@@ -131,6 +133,7 @@ function turnsFromMeta(turns: SessionTurn[]): TurnRow[] {
     edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
     slipApexDeg: turn.slipApexDeg,
     loadApexG: turn.loadApexG,
+    loadMaxG: turn.loadMaxG,
     carving: turn.carving,
   }));
 }
@@ -443,7 +446,7 @@ export default function SessionScreen() {
                     <ThemedText type="small" themeColor="textSecondary">
                       edge {formatMetric(turn.edgeAngleMaxDeg ?? NaN, 0, '°')} · slip{' '}
                       {formatMetric(turn.slipApexDeg ?? NaN, 0, '°')} · carico{' '}
-                      {formatMetric(turn.loadApexG ?? NaN, 1, 'g')}
+                      {formatMetric(turn.loadMaxG ?? turn.loadApexG ?? NaN, 1, 'g')}
                     </ThemedText>
                   </View>
                   <ThemedText

@@ -44,6 +44,7 @@ function normalizeTurn(value: unknown, index: number): SessionTurn | null {
     slipApexDeg: numberOrNull(value.slipApexDeg),
     radiusM: numberOrNull(value.radiusM),
     loadApexG: numberOrNull(value.loadApexG),
+    loadMaxG: numberOrNull(value.loadMaxG),
     vibrationG2: numberOrNull(value.vibrationG2),
     carving: value.carving === true,
   };

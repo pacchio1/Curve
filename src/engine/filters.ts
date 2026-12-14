@@ -196,6 +196,11 @@ export function nanMean(xs: readonly number[]): number {
 
 /** Massimo ignorando i NaN (NaN se non c'e' nessun valore valido). */
 export function nanMax(xs: readonly number[]): number {
-  const valid = xs.filter((x) => Number.isFinite(x));
-  return valid.length > 0 ? Math.max(...valid) : NaN;
+  let max = NaN;
+  for (const x of xs) {
+    if (Number.isFinite(x) && (!Number.isFinite(max) || x > max)) {
+      max = x;
+    }
+  }
+  return max;
 }

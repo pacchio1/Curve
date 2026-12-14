@@ -49,7 +49,7 @@ export function turnStats(turns: readonly SessionTurn[]): TurnStats {
     slipMeanDeg: mean(pick((turn) => turn.slipApexDeg)),
     edgeAngleMaxDeg: edgeValues.length > 0 ? Math.max(...edgeValues) : NaN,
     radiusMeanM: mean(pick((turn) => turn.radiusM)),
-    loadPeakG: maxAbs(pick((turn) => turn.loadApexG)),
+    loadPeakG: maxAbs(pick((turn) => turn.loadMaxG ?? turn.loadApexG)),
     vibrationMeanG2: mean(pick((turn) => turn.vibrationG2)),
   };
 }
@@ -72,6 +72,7 @@ export function turnsToSessionTurns(analysis: StoredAnalysis): SessionTurn[] {
       slipApexDeg: round(turn.slipApexDeg, 2),
       radiusM: round(turn.radiusM, 2),
       loadApexG: round(turn.loadApexG, 3),
+      loadMaxG: round(turn.loadMaxG, 3),
       vibrationG2: round(turn.vibrationG2, 5),
       carving: turn.carving,
     };
