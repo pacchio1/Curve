@@ -36,9 +36,9 @@ Le build girano solo su GitHub Actions (runner macOS), non su Linux:
 ```
 src/app/        route Expo Router (schermate)
 src/engine/     motore metriche: TypeScript puro, testabile senza telefono
-src/data/       storage NDJSON, parser CSV, export
+src/data/       storage NDJSON, parser CSV/JSON, export
 src/sensors/    wrapper expo-sensors / location
-src/config/     soglie e preset di import
+config/         soglie di default (thresholds.json)
 ```
 
 ## Documenti di progetto
@@ -51,3 +51,4 @@ src/config/     soglie e preset di import
   distribuzione, metadati, review e checklist
 - `docs/background.md` — protocollo del test **schermo spento** (Fase 2) e come leggere
   rate/buchi per decidere tra B1 e modulo nativo
+- `docs/import.md` — formati **CSV/JSON** accettati dall'import, unità e round-trip export

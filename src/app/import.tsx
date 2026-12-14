@@ -357,6 +357,18 @@ export default function ImportScreen() {
                   onSelect={chooseColumn}
                 />
               )}
+
+              <View style={styles.previewBlock}>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Prime righe
+                </ThemedText>
+                <ThemedText type="code" themeColor="textSecondary">
+                  {file.table.rows
+                    .slice(0, 2)
+                    .map((row) => row.slice(0, 6).join(' · '))
+                    .join('\n')}
+                </ThemedText>
+              </View>
             </ThemedView>
           ))}
 
@@ -401,6 +413,13 @@ export default function ImportScreen() {
                   {preview.channel.skipped > 0
                     ? ` · ${preview.channel.skipped} righe scartate`
                     : ''}
+                </ThemedText>
+              )}
+              {preview && preview.magnitudeG < 0.3 && (
+                <ThemedText type="small" themeColor="warning">
+                  Modulo troppo basso: sembra accelerazione senza gravità. Serve
+                  l&apos;accelerazione grezza (con gravità), altrimenti l&apos;atteggiamento non
+                  è stimabile.
                 </ThemedText>
               )}
             </ThemedView>
@@ -677,6 +696,12 @@ const styles = StyleSheet.create({
   },
   channelBlock: {
     gap: Spacing.one,
+    paddingTop: Spacing.two,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: 'rgba(128,128,128,0.3)',
+  },
+  previewBlock: {
+    gap: Spacing.half,
     paddingTop: Spacing.two,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: 'rgba(128,128,128,0.3)',
