@@ -29,6 +29,7 @@ export default function RootLayout() {
           name="record"
           options={{ animation: 'slide_from_right', gestureEnabled: false }}
         />
+        <Stack.Screen name="session/[id]" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </ThemeProvider>
   );

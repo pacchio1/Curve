@@ -1,0 +1,356 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { PrimaryButton } from '@/components/primary-button';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
+import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export';
+import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
+import { deleteSession, getSession } from '@/data/session-store';
+import type { SessionMeta } from '@/data/session-types';
+
+function sideLabel(side: 'left' | 'right'): string {
+  return side === 'left' ? 'Sx' : 'Dx';
+}
+
+export default function SessionScreen() {
+  const params = useLocalSearchParams<{ id: string }>();
+  const id = params.id;
+
+  const [meta, setMeta] = useState<SessionMeta | null>(null);
+  const [analysis, setAnalysis] = useState<StoredAnalysis | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      const stored = getSession(id);
+      if (!stored) {
+        if (!cancelled) {
+          setError('Sessione non trovata.');
+          setLoading(false);
+        }
+        return;
+      }
+      if (!cancelled) {
+        setMeta(stored);
+      }
+      try {
+        const result = analyzeStoredSession(stored);
+        if (!cancelled) {
+          setAnalysis(result);
+        }
+      } catch (cause) {
+        console.warn('curve: analisi fallita', cause);
+        if (!cancelled) {
+          setError('Analisi non riuscita: dati grezzi illeggibili.');
+        }
+      }
+      if (!cancelled) {
+        setLoading(false);
+      }
+    }, 50);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [id]);
+
+  const handleDelete = useCallback(() => {
+    Alert.alert(
+      'Eliminare la sessione?',
+      'I dati grezzi e le metriche verranno rimossi dal telefono. Non è reversibile.',
+      [
+        { text: 'Annulla', style: 'cancel' },
+        {
+          text: 'Elimina',
+          style: 'destructive',
+          onPress: () => {
+            deleteSession(id);
+            router.back();
+          },
+        },
+      ]
+    );
+  }, [id]);
+
+  const share = useCallback(
+    (kind: 'json' | 'csv' | 'raw') => {
+      if (!meta || !analysis) {
+        return;
+      }
+      const action =
+        kind === 'json'
+          ? shareSessionJson(meta, analysis)
+          : kind === 'csv'
+            ? shareTurnsCsv(meta, analysis)
+            : shareRawSession(meta);
+      void action
+        .then((ok) => {
+          if (!ok) {
+            Alert.alert('Condivisione non disponibile', 'Lo share sheet non è disponibile.');
+          }
+        })
+        .catch((cause) => {
+          console.warn('curve: export fallito', cause);
+          Alert.alert('Export fallito', 'Non è stato possibile creare il file.');
+        });
+    },
+    [analysis, meta]
+  );
+
+  const metrics = analysis?.metrics;
+
+  return (
+    <ThemedView style={styles.container}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} hitSlop={16} accessibilityRole="button">
+            <ThemedText type="small" themeColor="tint">
+              Indietro
+            </ThemedText>
+          </Pressable>
+          <ThemedText type="subtitle" style={styles.title}>
+            Sessione
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {meta ? `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}` : '—'}
+          </ThemedText>
+        </View>
+
+        {loading && (
+          <ThemedText type="small" themeColor="textSecondary">
+            Analisi dei {meta ? 'campioni' : 'dati'} in corso…
+          </ThemedText>
+        )}
+
+        {error && (
+          <ThemedView type="backgroundElement" style={styles.card}>
+            <ThemedText type="small">{error}</ThemedText>
+          </ThemedView>
+        )}
+
+        {metrics && analysis && (
+          <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+            <ThemedView type="backgroundElement" style={styles.card}>
+              <View style={styles.heroRow}>
+                <View>
+                  <ThemedText type="title" style={styles.bigNumber}>
+                    {metrics.turnCount}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    curve ({metrics.leftTurns} Sx / {metrics.rightTurns} Dx)
+                  </ThemedText>
+                </View>
+                <View>
+                  <ThemedText type="title" style={styles.bigNumber}>
+                    {formatMetric(metrics.carvingPercent, 0, '%')}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    carving
+                  </ThemedText>
+                </View>
+              </View>
+
+              <View style={styles.rows}>
+                <Row label="Durata" value={formatDuration(metrics.durationS)} />
+                <Row label="Rate" value={formatMetric(metrics.rateHz, 1, 'Hz')} />
+                <Row label="Buchi" value={formatMetric(analysis.gapPct, 1, '%')} />
+                <Row label="Slip medio" value={formatMetric(metrics.slipMeanDeg, 1, '°')} />
+                <Row label="Edge max" value={formatMetric(metrics.edgeAngleMaxDeg, 1, '°')} />
+                <Row
+                  label="Raggio medio"
+                  value={
+                    Number.isFinite(metrics.radiusMeanM)
+                      ? formatMetric(metrics.radiusMeanM, 1, 'm')
+                      : 'serve GPS'
+                  }
+                />
+                <Row label="Carico picco" value={formatMetric(metrics.loadPeakG, 2, 'g')} />
+                <Row
+                  label="Vibrazione"
+                  value={formatMetric(metrics.vibrationMeanG2, 4, 'g²')}
+                />
+              </View>
+            </ThemedView>
+
+            {analysis.quality === 'low' && (
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <ThemedText type="smallBold" themeColor="warning">
+                  Qualità bassa
+                </ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Buchi {formatMetric(analysis.gapPct, 1, '%')} o rate sotto 80 Hz: le metriche
+                  sono meno affidabili. Ripeti la registrazione con lo schermo bloccato e il
+                  permesso posizione “Sempre”.
+                </ThemedText>
+              </ThemedView>
+            )}
+
+            {!meta?.calibration && (
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <ThemedText type="smallBold">Stima non calibrata</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Il telefono non è stato calibrato sul montaggio: edge e carico dipendono da
+                  come era orientato il telefono, non dallo sci. La segmentazione delle curve
+                  resta indicativa (una camminata in tasca produce falsi positivi).
+                </ThemedText>
+              </ThemedView>
+            )}
+
+            {analysis.malformedLines > 0 && (
+              <ThemedText type="small" themeColor="warning">
+                {analysis.malformedLines} righe grezze scartate perché invalide.
+              </ThemedText>
+            )}
+
+            <ThemedText type="smallBold" style={styles.sectionTitle}>
+              Curve
+            </ThemedText>
+
+            {metrics.turns.length === 0 ? (
+              <ThemedText type="small" themeColor="textSecondary">
+                Nessuna curva rilevata. Le soglie non sono ancora validate: prova con un
+                cambio di direzione netto (anche a piedi) o controlla la qualità del segnale.
+              </ThemedText>
+            ) : (
+              metrics.turns.map((turn, index) => (
+                <ThemedView key={index} type="backgroundElement" style={styles.turnRow}>
+                  <View style={styles.turnMain}>
+                    <ThemedText type="smallBold">
+                      #{index + 1} · {sideLabel(turn.side)} · {formatMetric(turn.durationS, 1, 's')}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      edge {formatMetric(turn.edgeAngleMaxDeg, 0, '°')} · slip{' '}
+                      {formatMetric(turn.slipApexDeg, 0, '°')} · carico{' '}
+                      {formatMetric(turn.loadApexG, 1, 'g')}
+                    </ThemedText>
+                  </View>
+                  <ThemedText type="small" themeColor={turn.carving ? 'tint' : 'warning'}>
+                    {turn.carving ? 'carve' : 'skid'}
+                  </ThemedText>
+                </ThemedView>
+              ))
+            )}
+
+            <ThemedText type="smallBold" style={styles.sectionTitle}>
+              Esporta
+            </ThemedText>
+            <PrimaryButton
+              label="Sessione JSON"
+              variant="secondary"
+              onPress={() => share('json')}
+            />
+            <PrimaryButton label="Curve CSV" variant="secondary" onPress={() => share('csv')} />
+            <PrimaryButton
+              label="Dati grezzi (NDJSON)"
+              variant="secondary"
+              onPress={() => share('raw')}
+            />
+
+            <ThemedText type="small" themeColor="textSecondary" style={styles.disclaimer}>
+              Metriche sperimentali, soglie non validate sulla neve. Il raggio richiede il GPS;
+              la tibia non è lo sci: edge e carico sono stime.
+            </ThemedText>
+
+            <Pressable onPress={handleDelete} hitSlop={8} accessibilityRole="button">
+              <ThemedText type="small" themeColor="warning" style={styles.delete}>
+                Elimina sessione
+              </ThemedText>
+            </Pressable>
+          </ScrollView>
+        )}
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <ThemedText type="small">{value}</ThemedText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
+    gap: Spacing.three,
+  },
+  header: {
+    paddingTop: Spacing.two,
+    gap: Spacing.two,
+  },
+  title: {
+    fontSize: 28,
+    lineHeight: 34,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    gap: Spacing.three,
+    paddingBottom: Spacing.four,
+  },
+  card: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    gap: Spacing.two,
+  },
+  heroRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+    gap: Spacing.two,
+  },
+  bigNumber: {
+    fontSize: 40,
+    lineHeight: 44,
+  },
+  rows: {
+    gap: Spacing.one,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  sectionTitle: {
+    marginTop: Spacing.two,
+  },
+  turnRow: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  turnMain: {
+    gap: Spacing.half,
+    flexShrink: 1,
+  },
+  disclaimer: {
+    textAlign: 'center',
+  },
+  delete: {
+    textAlign: 'center',
+    marginTop: Spacing.two,
+  },
+});

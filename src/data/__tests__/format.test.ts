@@ -1,4 +1,4 @@
-import { formatDateTime, formatDuration } from '../format';
+import { formatDateTime, formatDuration, formatMetric } from '../format';
 
 describe('formatDuration', () => {
   it('formatta minuti e secondi', () => {
@@ -27,5 +27,17 @@ describe('formatDateTime', () => {
 
   it('restituisce un trattino per date non valide', () => {
     expect(formatDateTime('non-una-data')).toBe('—');
+  });
+});
+
+describe('formatMetric', () => {
+  it('formatta numeri con unita', () => {
+    expect(formatMetric(12.345, 1, 'Hz')).toBe('12.3 Hz');
+    expect(formatMetric(0, 0, '%')).toBe('0 %');
+  });
+
+  it('usa un trattino per NaN o infinito', () => {
+    expect(formatMetric(Number.NaN)).toBe('—');
+    expect(formatMetric(Number.POSITIVE_INFINITY)).toBe('—');
   });
 });

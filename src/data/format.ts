@@ -25,3 +25,12 @@ export function formatDateTime(iso: string): string {
   const minutes = String(date.getMinutes()).padStart(2, '0');
   return `${day}/${month} ${hours}:${minutes}`;
 }
+
+/** Numero con unita'; "—" quando il dato non e' disponibile (NaN). */
+export function formatMetric(value: number, digits = 1, unit = ''): string {
+  if (!Number.isFinite(value)) {
+    return '—';
+  }
+  const text = value.toFixed(digits);
+  return unit.length > 0 ? `${text} ${unit}` : text;
+}

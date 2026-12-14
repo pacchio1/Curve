@@ -100,21 +100,27 @@ export default function HomeScreen() {
             sessions.map((session) => {
               const badge = statusLabel(session.status);
               return (
-                <ThemedView key={session.id} type="backgroundElement" style={styles.sessionRow}>
-                  <View style={styles.sessionMain}>
-                    <ThemedText type="smallBold">{formatDateTime(session.startedAt)}</ThemedText>
-                    <ThemedText type="small" themeColor="textSecondary">
-                      {session.summary
-                        ? `${formatDuration(session.summary.durationS)} · ${session.summary.rateHz.toFixed(0)} Hz · buchi ${session.summary.gapPct.toFixed(1)}%`
-                        : 'dati non disponibili'}
-                    </ThemedText>
-                  </View>
-                  {badge && (
-                    <ThemedText type="small" themeColor="warning">
-                      {badge}
-                    </ThemedText>
-                  )}
-                </ThemedView>
+                <Pressable
+                  key={session.id}
+                  accessibilityRole="button"
+                  onPress={() => router.push(`/session/${session.id}`)}
+                  style={({ pressed }) => [pressed && styles.pressed]}>
+                  <ThemedView type="backgroundElement" style={styles.sessionRow}>
+                    <View style={styles.sessionMain}>
+                      <ThemedText type="smallBold">{formatDateTime(session.startedAt)}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {session.summary
+                          ? `${formatDuration(session.summary.durationS)} · ${session.summary.rateHz.toFixed(0)} Hz · buchi ${session.summary.gapPct.toFixed(1)}%`
+                          : 'dati non disponibili'}
+                      </ThemedText>
+                    </View>
+                    {badge && (
+                      <ThemedText type="small" themeColor="warning">
+                        {badge}
+                      </ThemedText>
+                    )}
+                  </ThemedView>
+                </Pressable>
               );
             })
           )}
@@ -193,6 +199,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: Spacing.two,
+  },
+  pressed: {
+    opacity: 0.7,
   },
   sessionMain: {
     gap: Spacing.half,
