@@ -169,7 +169,8 @@ xcross install curve-unsigned-release.ipa --no-launch
   bundle da Metro; per il loop di sviluppo non serve rifare la release a ogni modifica.
 
 **Rinnovo e troubleshooting**: procedura completa in [`docs/ios-deploy.md`](docs/ios-deploy.md)
-(cadenza 7 giorni, errori reali, cosa dire all'utente).
+(cadenza 7 giorni, errori reali, cosa dire all'utente). Per la distribuzione pubblica
+(App Store, TestFlight, firma di distribuzione) vedere [`docs/app-store.md`](docs/app-store.md).
 
 ### 4.5 Fatti verificati su questo host (2026-12-13)
 

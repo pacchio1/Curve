@@ -47,6 +47,8 @@ src/config/     soglie e preset di import
 - `env.md` — setup ambiente host/CI/deploy
 - `docs/ios-deploy.md` — firmare, installare e **rinnovare** l'app su iPhone ogni 7 giorni
   (senza Mac), con troubleshooting degli errori reali
+- `docs/app-store.md` — come passare al **App Store** e TestFlight: account, firma di
+  distribuzione, metadati, review e checklist
 
 ## Crediti
 
