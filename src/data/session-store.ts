@@ -24,6 +24,7 @@ import {
   type SessionMeta,
   type SessionStatus,
   type SessionSummary,
+  type SessionTurn,
 } from './session-types';
 
 const ROOT_DIR_NAME = 'sessions';
@@ -113,6 +114,7 @@ function formatSample(sample: RecordedSample): string {
 export function createSession(input: CreateSessionInput): { meta: SessionMeta; writer: SessionWriter } {
   const now = new Date();
   const id = newSessionId(now);
+  const startedAt = input.startedAt ?? now.toISOString();
 
   ensureRoot().createDirectory(id);
 
@@ -120,9 +122,9 @@ export function createSession(input: CreateSessionInput): { meta: SessionMeta; w
     schemaVersion: SCHEMA_VERSION,
     id,
     appVersion: input.appVersion,
-    source: 'live',
+    source: input.source ?? 'live',
     device: input.device,
-    startedAt: now.toISOString(),
+    startedAt,
     endedAt: null,
     status: 'recording',
     targetRateHz: input.targetRateHz,
@@ -196,7 +198,8 @@ export function appendGpsLine(sessionId: string, line: string): void {
 export function finalizeSession(
   id: string,
   summary: SessionSummary,
-  status: SessionStatus = 'complete'
+  status: SessionStatus = 'complete',
+  endedAt?: string | null
 ): SessionMeta | null {
   const meta = getSession(id);
   if (!meta) {
@@ -205,13 +208,24 @@ export function finalizeSession(
   const updated: SessionMeta = {
     ...meta,
     status,
-    endedAt: new Date().toISOString(),
+    endedAt: endedAt ?? new Date().toISOString(),
     summary,
   };
   writeMeta(updated);
   if (activeSessionId === id) {
     activeSessionId = null;
   }
+  return updated;
+}
+
+/** Salva le curve serializzate (import JSON). */
+export function updateSessionTurns(id: string, turns: SessionTurn[]): SessionMeta | null {
+  const meta = getSession(id);
+  if (!meta) {
+    return null;
+  }
+  const updated: SessionMeta = { ...meta, turns };
+  writeMeta(updated);
   return updated;
 }
 

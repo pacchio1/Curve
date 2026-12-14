@@ -33,6 +33,28 @@ export interface SessionDevice {
   role: DeviceRole;
 }
 
+/**
+ * Curva nel formato esportato/importato. I campi non calcolabili sono null
+ * (JSON non ha NaN), cosi' il round-trip JSON e' fedele.
+ */
+export interface SessionTurn {
+  index: number;
+  side: 'left' | 'right';
+  tStart: number | null;
+  tEnd: number | null;
+  apexT: number | null;
+  durationS: number | null;
+  turnAngleDeg: number | null;
+  edgeAngleMeanDeg: number | null;
+  edgeAngleMaxDeg: number | null;
+  edgeChangeDegS: number | null;
+  slipApexDeg: number | null;
+  radiusM: number | null;
+  loadApexG: number | null;
+  vibrationG2: number | null;
+  carving: boolean;
+}
+
 export interface SessionMeta {
   schemaVersion: typeof SCHEMA_VERSION;
   id: string;
@@ -48,7 +70,7 @@ export interface SessionMeta {
   calibration: null;
   syncMarkers: { t: number; note: string }[];
   summary: SessionSummary | null;
-  turns: unknown[];
+  turns: SessionTurn[];
 }
 
 export interface CreateSessionInput {
@@ -56,6 +78,10 @@ export interface CreateSessionInput {
   device: SessionDevice;
   targetRateHz: number;
   gps: boolean;
+  /** Default "live": l'import passa "csv" o "sensorlogger". */
+  source?: SessionSource;
+  /** Inizio sessione: per l'import e' il primo campione, non "adesso". */
+  startedAt?: string;
 }
 
 export type { RecordedSample };

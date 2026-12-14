@@ -11,17 +11,15 @@ import * as Sharing from 'expo-sharing';
 import { DEFAULT_THRESHOLDS, THRESHOLDS_CALIBRATED } from '@/engine';
 
 import type { StoredAnalysis } from './analyze-session';
-import type { SessionMeta } from './session-types';
+import {
+  EXPORT_SCHEMA_VERSION as SCHEMA_VERSION,
+  type CurveExport,
+} from './export-schema';
+import { round, turnStats, turnsToSessionTurns } from './serialize';
+import type { SessionMeta, SessionTurn } from './session-types';
 
-export const EXPORT_SCHEMA_VERSION = 1;
-
-function round(value: number, digits = 3): number | null {
-  if (!Number.isFinite(value)) {
-    return null;
-  }
-  const factor = 10 ** digits;
-  return Math.round(value * factor) / factor;
-}
+export const EXPORT_SCHEMA_VERSION = SCHEMA_VERSION;
+export { turnStats as computeTurnStats, turnsToSessionTurns as serializeTurns } from './serialize';
 
 function exportDirectory(): Directory {
   const dir = new Directory(Paths.cache, 'exports');
@@ -42,9 +40,9 @@ function writeExportFile(name: string, content: string): File {
 
 /**
  * JSON completo della sessione: meta + riepilogo + curve con tempi.
- * Schema pensato per il round-trip (import futuro) e per il merge v2.
+ * Schema pensato per il round-trip (import) e per il merge v2.
  */
-export function buildSessionExport(meta: SessionMeta, analysis: StoredAnalysis) {
+export function buildSessionExport(meta: SessionMeta, analysis: StoredAnalysis): CurveExport {
   const { metrics } = analysis;
   return {
     schemaVersion: EXPORT_SCHEMA_VERSION,
@@ -84,26 +82,59 @@ export function buildSessionExport(meta: SessionMeta, analysis: StoredAnalysis) 
       loadPeakG: round(metrics.loadPeakG, 3),
       vibrationMeanG2: round(metrics.vibrationMeanG2, 5),
     },
-    turns: metrics.turns.map((turn, index) => {
-      const window = analysis.turnWindows[index];
-      return {
-        index: index + 1,
-        side: turn.side,
-        tStart: round(window?.startS ?? NaN, 2),
-        tEnd: round(window?.endS ?? NaN, 2),
-        apexT: round(window?.apexS ?? NaN, 2),
-        durationS: round(turn.durationS, 2),
-        turnAngleDeg: round(turn.turnAngleDeg, 1),
-        edgeAngleMeanDeg: round(turn.edgeAngleMeanDeg, 2),
-        edgeAngleMaxDeg: round(turn.edgeAngleMaxDeg, 2),
-        edgeChangeDegS: round(turn.edgeChangeDegS, 1),
-        slipApexDeg: round(turn.slipApexDeg, 2),
-        radiusM: round(turn.radiusM, 2),
-        loadApexG: round(turn.loadApexG, 3),
-        vibrationG2: round(turn.vibrationG2, 5),
-        carving: turn.carving,
-      };
-    }),
+    turns: turnsToSessionTurns(analysis),
+  };
+}
+
+/**
+ * JSON di una sessione senza campioni grezzi (import JSON): ricostruisce il
+ * riepilogo dal meta salvato, cosi' export e re-import restano coerenti.
+ */
+export function buildStoredExport(meta: SessionMeta): CurveExport {
+  const summary = meta.summary;
+  const stats = turnStats(meta.turns);
+  const durationS = summary?.durationS ?? 0;
+  const rateHz = summary?.rateHz ?? 0;
+  const gapPct = summary?.gapPct ?? 0;
+  return {
+    schemaVersion: EXPORT_SCHEMA_VERSION,
+    exportedAt: new Date().toISOString(),
+    id: meta.id,
+    appVersion: meta.appVersion,
+    source: meta.source,
+    device: meta.device,
+    startedAt: meta.startedAt,
+    endedAt: meta.endedAt,
+    sampleRateHz: meta.targetRateHz,
+    gps: meta.gps,
+    calibration: meta.calibration,
+    thresholds: {
+      ...DEFAULT_THRESHOLDS,
+      calibrated: THRESHOLDS_CALIBRATED,
+    },
+    quality: gapPct <= 10 && rateHz >= 80 ? 'high' : 'low',
+    dataQuality: {
+      gapPct: round(gapPct, 2),
+      malformedLines: 0,
+      truncated: false,
+      sampleCount: summary?.samples ?? 0,
+    },
+    summary: {
+      durationS: round(durationS, 2),
+      rateHz: round(rateHz, 2),
+      gapCount: summary?.gapCount ?? 0,
+      gapDurationS: round(summary?.gapDurationS ?? NaN, 2),
+      turns: stats.turnCount,
+      leftTurns: stats.leftTurns,
+      rightTurns: stats.rightTurns,
+      carvingPercent: round(stats.carvingPercent, 1),
+      slipMeanDeg: round(stats.slipMeanDeg, 2),
+      edgeAngleMaxDeg: round(stats.edgeAngleMaxDeg, 2),
+      radiusMeanM: round(stats.radiusMeanM, 2),
+      loadPeakG: round(stats.loadPeakG, 3),
+      vibrationMeanG2: round(stats.vibrationMeanG2, 5),
+    },
+    turns: meta.turns,
   };
 }
 
@@ -111,7 +142,7 @@ function csvCell(value: number | null, digits = 2): string {
   return value === null ? '' : value.toFixed(digits);
 }
 
-export function buildTurnsCsv(meta: SessionMeta, analysis: StoredAnalysis): string {
+export function buildTurnsCsvFromTurns(meta: SessionMeta, turns: readonly SessionTurn[]): string {
   const header = [
     'index',
     'side',
@@ -129,25 +160,22 @@ export function buildTurnsCsv(meta: SessionMeta, analysis: StoredAnalysis): stri
     'carving',
   ].join(',');
 
-  const rows = analysis.metrics.turns.map((turn, index) => {
-    const window = analysis.turnWindows[index];
-    return [
-      String(index + 1),
-      turn.side,
-      csvCell(round(window?.startS ?? NaN, 2)),
-      csvCell(round(window?.endS ?? NaN, 2)),
-      csvCell(round(turn.durationS, 2)),
-      csvCell(round(turn.turnAngleDeg, 1), 1),
-      csvCell(round(turn.edgeAngleMeanDeg, 2)),
-      csvCell(round(turn.edgeAngleMaxDeg, 2)),
-      csvCell(round(turn.edgeChangeDegS, 1), 1),
-      csvCell(round(turn.slipApexDeg, 2)),
-      csvCell(round(turn.radiusM, 2)),
-      csvCell(round(turn.loadApexG, 3), 3),
-      csvCell(round(turn.vibrationG2, 5), 5),
-      turn.carving ? 'true' : 'false',
-    ].join(',');
-  });
+  const rows = turns.map((turn, index) => [
+    String(index + 1),
+    turn.side,
+    csvCell(turn.tStart),
+    csvCell(turn.tEnd),
+    csvCell(turn.durationS),
+    csvCell(turn.turnAngleDeg, 1),
+    csvCell(turn.edgeAngleMeanDeg),
+    csvCell(turn.edgeAngleMaxDeg),
+    csvCell(turn.edgeChangeDegS, 1),
+    csvCell(turn.slipApexDeg),
+    csvCell(turn.radiusM),
+    csvCell(turn.loadApexG, 3),
+    csvCell(turn.vibrationG2, 5),
+    turn.carving ? 'true' : 'false',
+  ].join(','));
 
   return [`# curve session ${meta.id} ${meta.startedAt}`, header, ...rows].join('\n') + '\n';
 }
@@ -165,16 +193,28 @@ async function shareLocalFile(
   return true;
 }
 
-export function shareSessionJson(meta: SessionMeta, analysis: StoredAnalysis): Promise<boolean> {
-  const file = writeExportFile(
-    `curve-${meta.id}.json`,
-    JSON.stringify(buildSessionExport(meta, analysis), null, 2)
-  );
+export function shareSessionJson(
+  meta: SessionMeta,
+  analysis?: StoredAnalysis | null
+): Promise<boolean> {
+  const data =
+    analysis && analysis.sampleCount > 0
+      ? buildSessionExport(meta, analysis)
+      : buildStoredExport(meta);
+  const file = writeExportFile(`curve-${meta.id}.json`, JSON.stringify(data, null, 2));
   return shareLocalFile(file, 'application/json', 'Esporta sessione JSON');
 }
 
-export function shareTurnsCsv(meta: SessionMeta, analysis: StoredAnalysis): Promise<boolean> {
-  const file = writeExportFile(`curve-${meta.id}-curve.csv`, buildTurnsCsv(meta, analysis));
+export function shareTurnsCsv(
+  meta: SessionMeta,
+  analysis?: StoredAnalysis | null
+): Promise<boolean> {
+  const turns =
+    analysis && analysis.sampleCount > 0 ? turnsToSessionTurns(analysis) : meta.turns;
+  const file = writeExportFile(
+    `curve-${meta.id}-curve.csv`,
+    buildTurnsCsvFromTurns(meta, turns)
+  );
   return shareLocalFile(file, 'text/csv', 'Esporta curve CSV');
 }
 

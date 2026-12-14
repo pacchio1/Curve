@@ -51,9 +51,3 @@ src/config/     soglie e preset di import
   distribuzione, metadati, review e checklist
 - `docs/background.md` — protocollo del test **schermo spento** (Fase 2) e come leggere
   rate/buchi per decidere tra B1 e modulo nativo
-
-## Crediti
-
-- Sviluppo: Marco Pacchiotti
-- Pair programming e generazione codice con [opencode](https://opencode.ai)
-  (agente CLI) e il modello SubQ Savant di [Subquadratic](https://subq.ai)

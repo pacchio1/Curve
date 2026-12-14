@@ -133,9 +133,20 @@ export default function HomeScreen() {
             accessibilityLabel="Avvia una nuova registrazione"
           />
           <PrimaryButton
+            label="Importa CSV/JSON"
+            variant="secondary"
+            onPress={() => router.push('/import')}
+            accessibilityLabel="Importa una sessione da file"
+          />
+          <PrimaryButton
             label="Test sensori"
             variant="secondary"
             onPress={() => router.push('/sensors')}
+          />
+          <PrimaryButton
+            label="Impostazioni"
+            variant="secondary"
+            onPress={() => router.push('/settings')}
           />
         </View>
 

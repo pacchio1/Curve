@@ -10,11 +10,101 @@ import { Spacing } from '@/constants/theme';
 import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
 import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
+import { turnStats } from '@/data/serialize';
 import { deleteSession, getSession } from '@/data/session-store';
-import type { SessionMeta } from '@/data/session-types';
+import type { SessionMeta, SessionTurn } from '@/data/session-types';
 
 function sideLabel(side: 'left' | 'right'): string {
   return side === 'left' ? 'Sx' : 'Dx';
+}
+
+interface ViewMetrics {
+  turnCount: number;
+  leftTurns: number;
+  rightTurns: number;
+  carvingPercent: number;
+  durationS: number;
+  rateHz: number;
+  gapPct: number;
+  slipMeanDeg: number;
+  edgeAngleMaxDeg: number;
+  radiusMeanM: number;
+  loadPeakG: number;
+  vibrationMeanG2: number;
+  quality: 'high' | 'low';
+}
+
+function metricsFromMeta(meta: SessionMeta): ViewMetrics {
+  const stats = turnStats(meta.turns);
+  const summary = meta.summary;
+  const durationS = summary?.durationS ?? 0;
+  const rateHz = summary?.rateHz ?? 0;
+  const gapPct = summary?.gapPct ?? 0;
+  return {
+    turnCount: stats.turnCount,
+    leftTurns: stats.leftTurns,
+    rightTurns: stats.rightTurns,
+    carvingPercent: stats.carvingPercent,
+    durationS,
+    rateHz,
+    gapPct,
+    slipMeanDeg: stats.slipMeanDeg,
+    edgeAngleMaxDeg: stats.edgeAngleMaxDeg,
+    radiusMeanM: stats.radiusMeanM,
+    loadPeakG: stats.loadPeakG,
+    vibrationMeanG2: stats.vibrationMeanG2,
+    quality: gapPct <= 10 && rateHz >= 80 ? 'high' : 'low',
+  };
+}
+
+function metricsFromAnalysis(meta: SessionMeta, analysis: StoredAnalysis): ViewMetrics {
+  const metrics = analysis.metrics;
+  return {
+    turnCount: metrics.turnCount,
+    leftTurns: metrics.leftTurns,
+    rightTurns: metrics.rightTurns,
+    carvingPercent: metrics.carvingPercent,
+    durationS: metrics.durationS,
+    rateHz: metrics.rateHz,
+    gapPct: analysis.gapPct,
+    slipMeanDeg: metrics.slipMeanDeg,
+    edgeAngleMaxDeg: metrics.edgeAngleMaxDeg,
+    radiusMeanM: metrics.radiusMeanM,
+    loadPeakG: metrics.loadPeakG,
+    vibrationMeanG2: metrics.vibrationMeanG2,
+    quality: analysis.quality,
+  };
+}
+
+interface TurnRow {
+  side: 'left' | 'right';
+  durationS: number | null;
+  edgeAngleMaxDeg: number | null;
+  slipApexDeg: number | null;
+  loadApexG: number | null;
+  carving: boolean;
+}
+
+function turnsFromAnalysis(analysis: StoredAnalysis): TurnRow[] {
+  return analysis.metrics.turns.map((turn) => ({
+    side: turn.side,
+    durationS: turn.durationS,
+    edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
+    slipApexDeg: turn.slipApexDeg,
+    loadApexG: turn.loadApexG,
+    carving: turn.carving,
+  }));
+}
+
+function turnsFromMeta(turns: SessionTurn[]): TurnRow[] {
+  return turns.map((turn) => ({
+    side: turn.side,
+    durationS: turn.durationS,
+    edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
+    slipApexDeg: turn.slipApexDeg,
+    loadApexG: turn.loadApexG,
+    carving: turn.carving,
+  }));
 }
 
 export default function SessionScreen() {
@@ -82,7 +172,7 @@ export default function SessionScreen() {
 
   const share = useCallback(
     (kind: 'json' | 'csv' | 'raw') => {
-      if (!meta || !analysis) {
+      if (!meta) {
         return;
       }
       const action =
@@ -105,7 +195,9 @@ export default function SessionScreen() {
     [analysis, meta]
   );
 
-  const metrics = analysis?.metrics;
+  const hasRaw = (analysis?.sampleCount ?? 0) > 0;
+  const metrics = meta ? (analysis && hasRaw ? metricsFromAnalysis(meta, analysis) : metricsFromMeta(meta)) : null;
+  const turns = analysis && hasRaw ? turnsFromAnalysis(analysis) : meta ? turnsFromMeta(meta.turns) : [];
 
   return (
     <ThemedView style={styles.container}>
@@ -126,7 +218,7 @@ export default function SessionScreen() {
 
         {loading && (
           <ThemedText type="small" themeColor="textSecondary">
-            Analisi dei {meta ? 'campioni' : 'dati'} in corso…
+            Analisi dei campioni in corso…
           </ThemedText>
         )}
 
@@ -136,7 +228,7 @@ export default function SessionScreen() {
           </ThemedView>
         )}
 
-        {metrics && analysis && (
+        {metrics && (
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             <ThemedView type="backgroundElement" style={styles.card}>
               <View style={styles.heroRow}>
@@ -161,7 +253,7 @@ export default function SessionScreen() {
               <View style={styles.rows}>
                 <Row label="Durata" value={formatDuration(metrics.durationS)} />
                 <Row label="Rate" value={formatMetric(metrics.rateHz, 1, 'Hz')} />
-                <Row label="Buchi" value={formatMetric(analysis.gapPct, 1, '%')} />
+                <Row label="Buchi" value={formatMetric(metrics.gapPct, 1, '%')} />
                 <Row label="Slip medio" value={formatMetric(metrics.slipMeanDeg, 1, '°')} />
                 <Row label="Edge max" value={formatMetric(metrics.edgeAngleMaxDeg, 1, '°')} />
                 <Row
@@ -180,20 +272,36 @@ export default function SessionScreen() {
               </View>
             </ThemedView>
 
-            {analysis.quality === 'low' && (
+            {!hasRaw && (
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <ThemedText type="smallBold">Sessione importata da JSON</ThemedText>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Il file contiene il riepilogo, non i campioni grezzi: le metriche mostrate sono
+                  quelle esportate, non ricalcolate.
+                </ThemedText>
+              </ThemedView>
+            )}
+
+            {metrics.quality === 'low' && (
               <ThemedView type="backgroundElement" style={styles.card}>
                 <ThemedText type="smallBold" themeColor="warning">
                   Qualità bassa
                 </ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
-                  Buchi {formatMetric(analysis.gapPct, 1, '%')} o rate sotto 80 Hz: le metriche
+                  Buchi {formatMetric(metrics.gapPct, 1, '%')} o rate sotto 80 Hz: le metriche
                   sono meno affidabili. Ripeti la registrazione con lo schermo bloccato e il
                   permesso posizione “Sempre”.
                 </ThemedText>
               </ThemedView>
             )}
 
-            {!meta?.calibration && (
+            {analysis && analysis.malformedLines > 0 && (
+              <ThemedText type="small" themeColor="warning">
+                {analysis.malformedLines} righe grezze scartate perché invalide.
+              </ThemedText>
+            )}
+
+            {!meta?.calibration && hasRaw && (
               <ThemedView type="backgroundElement" style={styles.card}>
                 <ThemedText type="smallBold">Stima non calibrata</ThemedText>
                 <ThemedText type="small" themeColor="textSecondary">
@@ -204,32 +312,27 @@ export default function SessionScreen() {
               </ThemedView>
             )}
 
-            {analysis.malformedLines > 0 && (
-              <ThemedText type="small" themeColor="warning">
-                {analysis.malformedLines} righe grezze scartate perché invalide.
-              </ThemedText>
-            )}
-
             <ThemedText type="smallBold" style={styles.sectionTitle}>
               Curve
             </ThemedText>
 
-            {metrics.turns.length === 0 ? (
+            {turns.length === 0 ? (
               <ThemedText type="small" themeColor="textSecondary">
                 Nessuna curva rilevata. Le soglie non sono ancora validate: prova con un
                 cambio di direzione netto (anche a piedi) o controlla la qualità del segnale.
               </ThemedText>
             ) : (
-              metrics.turns.map((turn, index) => (
+              turns.map((turn, index) => (
                 <ThemedView key={index} type="backgroundElement" style={styles.turnRow}>
                   <View style={styles.turnMain}>
                     <ThemedText type="smallBold">
-                      #{index + 1} · {sideLabel(turn.side)} · {formatMetric(turn.durationS, 1, 's')}
+                      #{index + 1} · {sideLabel(turn.side)} ·{' '}
+                      {turn.durationS !== null ? formatMetric(turn.durationS, 1, 's') : '—'}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      edge {formatMetric(turn.edgeAngleMaxDeg, 0, '°')} · slip{' '}
-                      {formatMetric(turn.slipApexDeg, 0, '°')} · carico{' '}
-                      {formatMetric(turn.loadApexG, 1, 'g')}
+                      edge {formatMetric(turn.edgeAngleMaxDeg ?? NaN, 0, '°')} · slip{' '}
+                      {formatMetric(turn.slipApexDeg ?? NaN, 0, '°')} · carico{' '}
+                      {formatMetric(turn.loadApexG ?? NaN, 1, 'g')}
                     </ThemedText>
                   </View>
                   <ThemedText type="small" themeColor={turn.carving ? 'tint' : 'warning'}>
@@ -248,11 +351,13 @@ export default function SessionScreen() {
               onPress={() => share('json')}
             />
             <PrimaryButton label="Curve CSV" variant="secondary" onPress={() => share('csv')} />
-            <PrimaryButton
-              label="Dati grezzi (NDJSON)"
-              variant="secondary"
-              onPress={() => share('raw')}
-            />
+            {hasRaw && (
+              <PrimaryButton
+                label="Dati grezzi (NDJSON)"
+                variant="secondary"
+                onPress={() => share('raw')}
+              />
+            )}
 
             <ThemedText type="small" themeColor="textSecondary" style={styles.disclaimer}>
               Metriche sperimentali, soglie non validate sulla neve. Il raggio richiede il GPS;
