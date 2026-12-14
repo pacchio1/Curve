@@ -42,6 +42,13 @@ function summaryFromStats(stats: StreamStatsSnapshot): SessionSummary {
   };
 }
 
+function gpsRowValue(phase: Phase, gpsActive: boolean, savedGps: boolean | null): string {
+  if (phase === 'saved') {
+    return savedGps ? 'usato nella sessione' : 'non usato';
+  }
+  return gpsActive ? 'attivo in background' : 'spento';
+}
+
 export default function RecordScreen() {
   const battery = useBatteryLevel();
 
@@ -414,7 +421,7 @@ export default function RecordScreen() {
               label="Batteria"
               value={battery === null ? '—' : `${battery} %`}
             />
-            <Row label="GPS" value={gpsActive ? 'attivo in background' : 'spento'} />
+            <Row label="GPS" value={gpsRowValue(phase, gpsActive, saved?.gps ?? null)} />
           </View>
 
           {showWarning && (

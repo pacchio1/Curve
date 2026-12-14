@@ -56,7 +56,7 @@ Test:
 Ripeti una seconda volta **fermo** (telefono sul tavolo, schermo spento, 5 minuti): serve
 a distinguere “i sensori si fermano” da “iOS ferma la posizione perché non ti muovi”.
 
-## 2.1 Primo tentativo (14/12): non valido
+### 2.1 Primo tentativo (14/12): non valido
 
 Primo test eseguito con posizione “Durante l’uso” (GPS spento):
 
@@ -70,6 +70,36 @@ atteso **senza** background mode. Il test **non dice nulla su B1** e va ripetuto
 esplicitamente di registrare “solo a schermo acceso”).
 
 ---
+
+### 2.2 Test valido (14/12): **B1 funziona**
+
+Secondo test, posizione **“Sempre”**, schermo bloccato, 5 minuti camminando:
+
+| Durata | Rate | Campioni | Buchi | GPS |
+|---|---|---|---|---|
+| 5:00 | 100 Hz | 30 011 | **0,0%** | attivo (106 fix) |
+
+Dati verificati sui file della sessione (`raw.ndjson`, `gps.ndjson`):
+
+- `dt` tra campioni: media 10,0 ms, **massimo 20 ms**, nessun intervallo > 30 ms;
+- GPS: 106 fix in 321 s (~0,33 Hz), 70 posizioni distinte, velocità massima 3,17 m/s
+  (camminata reale), intervallo massimo tra fix 33 s.
+
+Conclusione: **la strategia B1 è sufficiente**. Il task di posizione tiene vivo il
+runtime e `expo-sensors` continua a consegnare campioni a 100 Hz anche a schermo spento;
+non serve il modulo nativo CoreMotion per l'MVP.
+
+Limite da tenere presente: iOS raggruppa gli aggiornamenti di posizione, quindi il GPS
+non è a 1 Hz ma a ~0,3 Hz con pause fino a 30 s. Per raggio e velocità:
+usare la mediana per curva, marcare `quality: "low"` quando nell'intorno della curva ci
+sono meno di 3 fix, e non usare il GPS per lo slip live.
+
+Batteria: la schermata mostra il livello letto all'avvio (40%); per il consumo reale
+confrontare la percentuale di sistema prima/dopo (39% → 39% nel test, trascurabile su
+5 minuti).
+
+Decisione registrata: **B1** (nessun modulo nativo, niente Sensor Logger come via
+principale). L'import CSV resta utile come funzione di supporto (Fase 4).
 
 ## 3. Come leggere il risultato
 

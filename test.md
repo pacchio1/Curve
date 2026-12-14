@@ -463,6 +463,10 @@ release pubblica.
 **Verifica**: evidenza di una registrazione in background riuscita + rate misurabile.
 **Checkpoint**: attendi conferma prima di costruire tutto il motore.
 
+> **Esito (14/12)**: B1 verificata — 5 min a schermo bloccato, 100 Hz, 0% buchi,
+> GPS attivo. Dettagli e limiti (GPS ~0,3 Hz) in [`docs/background.md`](docs/background.md).
+> Non serve il modulo nativo CoreMotion; l'import CSV resta come supporto.
+
 ### Fase 3 — Motore metriche + test sintetici
 
 Implementa in quest'ordine: ricampionamento/filtri → atteggiamento → calibrazione →
