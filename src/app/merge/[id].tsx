@@ -1,0 +1,380 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useMemo, useState } from 'react';
+import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { PrimaryButton } from '@/components/primary-button';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
+import { shareMergedLegs } from '@/data/export';
+import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
+import { getSession, listSessions } from '@/data/session-store';
+import type { SessionMeta } from '@/data/session-types';
+import { mergeLegs, type MergeLeg, type MergeResult } from '@/engine/merge';
+import { useTheme } from '@/hooks/use-theme';
+
+function oppositeRole(role: SessionMeta['device']['role']): SessionMeta['device']['role'] | null {
+  if (role === 'left') {
+    return 'right';
+  }
+  if (role === 'right') {
+    return 'left';
+  }
+  return null;
+}
+
+function roleLabel(role: SessionMeta['device']['role']): string {
+  return role === 'left' ? 'gamba sinistra' : role === 'right' ? 'gamba destra' : 'un telefono';
+}
+
+function startedAtMs(meta: SessionMeta): number {
+  const value = Date.parse(meta.startedAt);
+  return Number.isFinite(value) ? value : 0;
+}
+
+function legFromAnalysis(meta: SessionMeta, analysis: StoredAnalysis): MergeLeg {
+  const role = meta.device.role === 'left' ? 'left' : 'right';
+  return {
+    role,
+    startedAtMs: startedAtMs(meta),
+    turns: analysis.turnWindows.map((window, index) => {
+      const turn = analysis.metrics.turns[index];
+      return {
+        side: window.side,
+        startS: window.startS,
+        endS: window.endS,
+        apexS: window.apexS,
+        edgeAngleMaxDeg: turn?.edgeAngleMaxDeg ?? NaN,
+        loadApexG: turn?.loadApexG ?? NaN,
+        durationS: turn?.durationS ?? NaN,
+      };
+    }),
+  };
+}
+
+function legFromMeta(meta: SessionMeta): MergeLeg {
+  const role = meta.device.role === 'left' ? 'left' : 'right';
+  return {
+    role,
+    startedAtMs: startedAtMs(meta),
+    turns: meta.turns.map((turn) => ({
+      side: turn.side,
+      startS: turn.tStart ?? NaN,
+      endS: turn.tEnd ?? NaN,
+      apexS: turn.apexT ?? NaN,
+      edgeAngleMaxDeg: turn.edgeAngleMaxDeg ?? NaN,
+      loadApexG: turn.loadApexG ?? NaN,
+      durationS: turn.durationS ?? NaN,
+    })),
+  };
+}
+
+function legOf(meta: SessionMeta): MergeLeg {
+  try {
+    const analysis = analyzeStoredSession(meta);
+    if (analysis.sampleCount > 0) {
+      return legFromAnalysis(meta, analysis);
+    }
+  } catch (cause) {
+    console.warn('curve: analisi per merge fallita', cause);
+  }
+  return legFromMeta(meta);
+}
+
+function qualityLabel(quality: MergeResult['quality']): { text: string; tone: 'good' | 'warn' } {
+  return quality === 'high'
+    ? { text: 'buona', tone: 'good' }
+    : { text: 'bassa', tone: 'warn' };
+}
+
+export default function MergeScreen() {
+  const theme = useTheme();
+  const params = useLocalSearchParams<{ id: string }>();
+  const current = useMemo(() => getSession(params.id), [params.id]);
+
+  const candidates = useMemo(() => {
+    if (!current) {
+      return [];
+    }
+    const wanted = oppositeRole(current.device.role);
+    if (!wanted) {
+      return [];
+    }
+    const currentStart = startedAtMs(current);
+    return listSessions()
+      .filter((session) => session.id !== current.id && session.device.role === wanted)
+      .sort((a, b) => Math.abs(startedAtMs(a) - currentStart) - Math.abs(startedAtMs(b) - currentStart));
+  }, [current]);
+
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [result, setResult] = useState<MergeResult | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  // Con un solo candidato lo seleziona da solo, senza stato derivato in un effect.
+  const activeId = selectedId ?? (candidates.length === 1 ? candidates[0].id : null);
+  const selected = candidates.find((session) => session.id === activeId) ?? null;
+
+  const runMerge = useCallback(() => {
+    if (!current || !selected) {
+      return;
+    }
+    setBusy(true);
+    setResult(null);
+    setTimeout(() => {
+      try {
+        const merged = mergeLegs(legOf(current), legOf(selected));
+        setResult(merged);
+      } catch (cause) {
+        console.warn('curve: merge fallito', cause);
+        Alert.alert('Unione non riuscita', 'I dati di una delle due sessioni non sono leggibili.');
+      } finally {
+        setBusy(false);
+      }
+    }, 50);
+  }, [current, selected]);
+
+  const share = useCallback(() => {
+    if (!current || !selected || !result) {
+      return;
+    }
+    void shareMergedLegs({
+      left: current.device.role === 'left' ? current : selected,
+      right: current.device.role === 'right' ? current : selected,
+      result,
+    })
+      .then((ok) => {
+        if (!ok) {
+          Alert.alert('Condivisione non disponibile', 'Lo share sheet non è disponibile.');
+        }
+      })
+      .catch((cause) => {
+        console.warn('curve: export merge fallito', cause);
+        Alert.alert('Export fallito', 'Non è stato possibile creare il file.');
+      });
+  }, [current, result, selected]);
+
+  if (!current) {
+    return (
+      <ThemedView style={styles.container}>
+        <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+          <ThemedText type="small">Sessione non trovata.</ThemedText>
+        </SafeAreaView>
+      </ThemedView>
+    );
+  }
+
+  const quality = result ? qualityLabel(result.quality) : null;
+
+  return (
+    <ThemedView style={styles.container}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable onPress={() => router.back()} hitSlop={16} accessibilityRole="button">
+            <ThemedText type="small" themeColor="tint">
+              Indietro
+            </ThemedText>
+          </Pressable>
+          <ThemedText type="subtitle" style={styles.title}>
+            Unisci gambe
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            {formatDateTime(current.startedAt)} · {roleLabel(current.device.role)}. Scegli la
+            registrazione dell&apos;altra gamba: devono essere partite insieme.
+          </ThemedText>
+        </View>
+
+        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+          {candidates.length === 0 ? (
+            <ThemedView type="backgroundElement" style={styles.card}>
+              <ThemedText type="smallBold">Nessuna sessione dell&apos;altra gamba</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Registra con il secondo telefono scegliendo il ruolo opposto (in “Nuova
+                sessione”), poi torna qui.
+              </ThemedText>
+            </ThemedView>
+          ) : (
+            candidates.map((session) => {
+              const active = session.id === activeId;
+              return (
+                <Pressable
+                  key={session.id}
+                  onPress={() => setSelectedId(session.id)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [pressed && styles.pressed]}>
+                  <ThemedView
+                    type="backgroundElement"
+                    style={[styles.candidate, active && { borderColor: theme.tint, borderWidth: 1 }]}>
+                    <View style={styles.candidateMain}>
+                      <ThemedText type="smallBold">{formatDateTime(session.startedAt)}</ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        {roleLabel(session.device.role)}
+                        {session.summary
+                          ? ` · ${formatDuration(session.summary.durationS)} · ${session.summary.rateHz.toFixed(0)} Hz`
+                          : ''}
+                      </ThemedText>
+                    </View>
+                    {active && (
+                      <ThemedText type="small" themeColor="tint">
+                        scelta
+                      </ThemedText>
+                    )}
+                  </ThemedView>
+                </Pressable>
+              );
+            })
+          )}
+
+          {candidates.length > 0 && (
+            <PrimaryButton
+              label={busy ? 'Unione…' : 'Unisci le due registrazioni'}
+              disabled={busy || !selected}
+              onPress={runMerge}
+            />
+          )}
+
+          {result && (
+            <>
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <View style={styles.resultHeader}>
+                  <ThemedText type="smallBold">Risultato</ThemedText>
+                  {quality && (
+                    <ThemedText
+                      type="small"
+                      style={{ color: quality.tone === 'good' ? '#34C759' : theme.warning }}>
+                      qualità {quality.text}
+                    </ThemedText>
+                  )}
+                </View>
+                <Row label="Curve abbinate" value={formatMetric(result.matchRatePct, 0, '%')} />
+                <Row
+                  label="Direzione concorde"
+                  value={formatMetric(result.sideAgreementPct, 0, '%')}
+                />
+                <Row
+                  label="Differenza edge"
+                  value={`${formatMetric(result.edgeDiffMeanDeg, 1, '°')} medi · ${formatMetric(result.edgeDiffMaxDeg, 1, '°')} max`}
+                />
+                <Row
+                  label="Carico esterno/interno"
+                  value={Number.isFinite(result.loadRatioMean) ? `${result.loadRatioMean.toFixed(1)}:1` : 'n/d'}
+                />
+                <Row
+                  label="Differenza durata"
+                  value={formatMetric(result.durationDiffMeanS, 2, 's')}
+                />
+                <ThemedText type="small" themeColor="textSecondary">
+                  Riferimenti: simmetria edge ottima sotto 2°, buona sotto 5°; carico 2,3:1
+                  buon livello, 4:1 avanzato.
+                </ThemedText>
+              </ThemedView>
+
+              {result.warnings.map((warning, index) => (
+                <ThemedText key={index} type="small" themeColor="warning">
+                  {warning}
+                </ThemedText>
+              ))}
+
+              {result.matches.length > 0 && (
+                <>
+                  <ThemedText type="smallBold">Curve abbinate</ThemedText>
+                  {result.matches.map((match, index) => (
+                    <ThemedView key={index} type="backgroundElement" style={styles.turnRow}>
+                      <ThemedText type="smallBold">
+                        #{index + 1} · {match.side === 'left' ? 'Sx' : 'Dx'} ·{' '}
+                        {formatMetric(match.apexS, 1, 's')}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        edge Sx {formatMetric(match.edgeLeftDeg, 0, '°')} / Dx{' '}
+                        {formatMetric(match.edgeRightDeg, 0, '°')} · carico Sx{' '}
+                        {formatMetric(match.loadLeftG, 1, 'g')} / Dx{' '}
+                        {formatMetric(match.loadRightG, 1, 'g')}
+                      </ThemedText>
+                    </ThemedView>
+                  ))}
+                </>
+              )}
+
+              <PrimaryButton label="Esporta unione (JSON)" variant="secondary" onPress={share} />
+            </>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <ThemedText type="small">{value}</ThemedText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
+    gap: Spacing.three,
+  },
+  header: {
+    paddingTop: Spacing.two,
+    gap: Spacing.two,
+  },
+  title: {
+    fontSize: 28,
+    lineHeight: 34,
+  },
+  scroll: {
+    flex: 1,
+  },
+  scrollContent: {
+    gap: Spacing.two,
+    paddingBottom: Spacing.four,
+  },
+  card: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    gap: Spacing.two,
+  },
+  candidate: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  candidateMain: {
+    flexShrink: 1,
+    gap: Spacing.half,
+  },
+  resultHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  turnRow: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    gap: Spacing.half,
+  },
+  pressed: {
+    opacity: 0.7,
+  },
+});

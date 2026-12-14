@@ -122,6 +122,7 @@ export function parseCurveExport(text: string): ParseExportResult {
       slipMeanDeg: numberOrNull(parsed.summary.slipMeanDeg),
       edgeAngleMaxDeg: numberOrNull(parsed.summary.edgeAngleMaxDeg),
       radiusMeanM: numberOrNull(parsed.summary.radiusMeanM),
+      speedMeanKmh: numberOrNull(parsed.summary.speedMeanKmh),
       loadPeakG: numberOrNull(parsed.summary.loadPeakG),
       vibrationMeanG2: numberOrNull(parsed.summary.vibrationMeanG2),
     },

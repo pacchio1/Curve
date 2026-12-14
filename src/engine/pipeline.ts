@@ -241,7 +241,22 @@ export function analyzeSession(
     })
   );
 
-  const metrics = summarizeSession(durationS, rateHz, gaps.length, gapDurationS, turnMetrics);
+  const validSpeeds = (speedMps ?? []).filter(
+    (value) => Number.isFinite(value) && value >= 0
+  );
+  const speedMeanMps =
+    validSpeeds.length > 0
+      ? validSpeeds.reduce((sum, value) => sum + value, 0) / validSpeeds.length
+      : NaN;
+
+  const metrics = summarizeSession(
+    durationS,
+    rateHz,
+    gaps.length,
+    gapDurationS,
+    turnMetrics,
+    speedMeanMps
+  );
   const quality = gapPct <= maxGapPct && rateHz >= minRateHz ? 'high' : 'low';
   const turnWindows: TurnWindow[] = turns.map((turn) => ({
     side: turn.side,

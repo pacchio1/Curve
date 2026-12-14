@@ -8,16 +8,28 @@ import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
 import { METRIC_RANGES } from '@/engine/ranges';
+import { tipsForMetrics, type Tip } from '@/engine/tips';
 import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
 import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
 import { turnStats } from '@/data/serialize';
 import { deleteSession, getSession } from '@/data/session-store';
-import type { SessionMeta, SessionTurn } from '@/data/session-types';
+import type { DeviceRole, SessionMeta, SessionTurn } from '@/data/session-types';
 
 function sideLabel(side: 'left' | 'right'): string {
   return side === 'left' ? 'Sx' : 'Dx';
+}
+
+function roleLabel(role: DeviceRole): string | null {
+  if (role === 'left') {
+    return 'gamba sinistra';
+  }
+  if (role === 'right') {
+    return 'gamba destra';
+  }
+  return null;
 }
 
 function meanOf(values: number[]): number {
@@ -73,7 +85,7 @@ function metricsFromMeta(meta: SessionMeta): ViewMetrics {
 function metricsFromAnalysis(meta: SessionMeta, analysis: StoredAnalysis): ViewMetrics {
   const metrics = analysis.metrics;
   return {
-    speedKmh: NaN,
+    speedKmh: Number.isFinite(metrics.speedMeanMps) ? metrics.speedMeanMps * 3.6 : NaN,
     turnDurationS: meanOf(metrics.turns.map((turn) => turn.durationS)),
     turnCount: metrics.turnCount,
     leftTurns: metrics.leftTurns,
@@ -123,6 +135,7 @@ function turnsFromMeta(turns: SessionTurn[]): TurnRow[] {
 }
 
 export default function SessionScreen() {
+  const theme = useTheme();
   const params = useLocalSearchParams<{ id: string }>();
   const id = params.id;
 
@@ -213,6 +226,19 @@ export default function SessionScreen() {
   const hasRaw = (analysis?.sampleCount ?? 0) > 0;
   const metrics = meta ? (analysis && hasRaw ? metricsFromAnalysis(meta, analysis) : metricsFromMeta(meta)) : null;
   const turns = analysis && hasRaw ? turnsFromAnalysis(analysis) : meta ? turnsFromMeta(meta.turns) : [];
+  const tips: Tip[] = metrics
+    ? tipsForMetrics({
+        turnCount: metrics.turnCount,
+        carvingPercent: metrics.carvingPercent,
+        slipMeanDeg: metrics.slipMeanDeg,
+        loadPeakG: metrics.loadPeakG,
+        edgeAngleMaxDeg: metrics.edgeAngleMaxDeg,
+        turnDurationS: metrics.turnDurationS,
+        radiusMeanM: metrics.radiusMeanM,
+        rateHz: metrics.rateHz,
+        gapPct: metrics.gapPct,
+      })
+    : [];
 
   return (
     <ThemedView style={styles.container}>
@@ -227,7 +253,11 @@ export default function SessionScreen() {
             Sessione
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {meta ? `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}` : '—'}
+            {meta
+              ? `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}${
+                  roleLabel(meta.device.role) ? ` · ${roleLabel(meta.device.role)}` : ''
+                }`
+              : '—'}
           </ThemedText>
         </View>
 
@@ -282,7 +312,11 @@ export default function SessionScreen() {
               <MetricBar range={METRIC_RANGES.edgeDeg} value={metrics.edgeAngleMaxDeg} />
               <MetricBar range={METRIC_RANGES.radiusM} value={metrics.radiusMeanM} unavailableLabel="serve GPS" />
               <MetricBar range={METRIC_RANGES.turnDurationS} value={metrics.turnDurationS} />
-              <MetricBar range={METRIC_RANGES.speedKmh} value={metrics.speedKmh} unavailableLabel="serve GPS" />
+              <MetricBar
+                range={METRIC_RANGES.speedKmh}
+                value={metrics.speedKmh}
+                unavailableLabel={meta?.gps ? 'GPS senza velocità' : 'serve GPS'}
+              />
             </ThemedView>
 
             <ThemedView type="backgroundElement" style={styles.card}>
@@ -290,6 +324,40 @@ export default function SessionScreen() {
               <MetricBar range={METRIC_RANGES.rateHz} value={metrics.rateHz} />
               <MetricBar range={METRIC_RANGES.gapPct} value={metrics.gapPct} />
             </ThemedView>
+
+            {tips.length > 0 && (
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <ThemedText type="smallBold">Suggerimenti</ThemedText>
+                {tips.map((tip, index) => (
+                  <View key={index} style={styles.tipRow}>
+                    <View
+                      style={[
+                        styles.tipDot,
+                        {
+                          backgroundColor:
+                            tip.tone === 'good'
+                              ? '#34C759'
+                              : tip.tone === 'warn'
+                                ? theme.warning
+                                : theme.textSecondary,
+                        },
+                      ]}
+                    />
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.tipText}>
+                      {tip.text}
+                    </ThemedText>
+                  </View>
+                ))}
+              </ThemedView>
+            )}
+
+            {meta && meta.device.role !== 'single' && (
+              <PrimaryButton
+                label="Unisci con l'altra gamba"
+                variant="secondary"
+                onPress={() => router.push(`/merge/${id}`)}
+              />
+            )}
 
             {!hasRaw && (
               <ThemedView type="backgroundElement" style={styles.card}>
@@ -469,6 +537,20 @@ const styles = StyleSheet.create({
   turnMain: {
     gap: Spacing.half,
     flexShrink: 1,
+  },
+  tipRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+    alignItems: 'flex-start',
+  },
+  tipDot: {
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    marginTop: 6,
+  },
+  tipText: {
+    flex: 1,
   },
   disclaimer: {
     textAlign: 'center',

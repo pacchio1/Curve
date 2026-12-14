@@ -93,6 +93,8 @@ export interface SessionMetrics {
   edgeAngleMaxDeg: number;
   /** Raggio medio, in metri (NaN senza GPS). */
   radiusMeanM: number;
+  /** Velocita' media GPS, in m/s (NaN senza GPS o senza fix con velocita'). */
+  speedMeanMps: number;
   /** Picco di carico, in g. */
   loadPeakG: number;
   /** Vibrazione media per curva, in g^2. */

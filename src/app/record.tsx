@@ -11,8 +11,9 @@ import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { formatDuration } from '@/data/format';
 import { createSession, finalizeSession, type SessionWriter } from '@/data/session-store';
-import type { SessionSummary } from '@/data/session-types';
+import type { DeviceRole, SessionSummary } from '@/data/session-types';
 import { useBatteryLevel } from '@/hooks/use-battery';
+import { useTheme } from '@/hooks/use-theme';
 import {
   getLocationPermissions,
   requestLocationPermissions,
@@ -53,6 +54,7 @@ export default function RecordScreen() {
   const battery = useBatteryLevel();
 
   const [phase, setPhase] = useState<Phase>('idle');
+  const [role, setRole] = useState<DeviceRole>('single');
   const [countdown, setCountdown] = useState(COUNTDOWN_S);
   const [stats, setStats] = useState<StreamStatsSnapshot | null>(null);
   const [gpsActive, setGpsActive] = useState(false);
@@ -129,7 +131,7 @@ export default function RecordScreen() {
     });
     setSaved({ id, summary, gps: gpsWasActive });
     setPhase('saved');
-  }, [gpsActive, stopRecorder]);
+  }, [gpsActive, role, stopRecorder]);
 
   const beginRecording = useCallback(
     async (gpsRequested: boolean) => {
@@ -164,7 +166,7 @@ export default function RecordScreen() {
         device: {
           model: Device.modelName ?? null,
           osVersion: Device.osVersion ?? null,
-          role: 'single',
+          role,
         },
         targetRateHz: TARGET_HZ,
         gps: gpsRequested,
@@ -462,10 +464,14 @@ export default function RecordScreen() {
         <View style={styles.actions}>
           {phase === 'idle' && (
             <>
+              <RolePicker role={role} onChange={setRole} />
               <PrimaryButton label="Inizia registrazione" onPress={() => void handleStart()} />
               <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
                 Ti verranno chiesti i permessi per movimento e posizione. Il GPS serve a stimare
                 velocità e raggio; senza, le metriche IMU funzionano lo stesso.
+                {role !== 'single'
+                  ? ' Con due telefoni registra una gamba per telefono: le sessioni si uniscono dopo, dalla schermata della sessione.'
+                  : ''}
               </ThemedText>
             </>
           )}
@@ -511,6 +517,41 @@ export default function RecordScreen() {
   );
 }
 
+const ROLE_OPTIONS: { value: DeviceRole; label: string }[] = [
+  { value: 'single', label: 'Un telefono' },
+  { value: 'left', label: 'Gamba sinistra' },
+  { value: 'right', label: 'Gamba destra' },
+];
+
+function RolePicker({ role, onChange }: { role: DeviceRole; onChange: (role: DeviceRole) => void }) {
+  const theme = useTheme();
+  return (
+    <View style={styles.roleBlock}>
+      <ThemedText type="smallBold">Ruolo del telefono</ThemedText>
+      <View style={styles.roleRow}>
+        {ROLE_OPTIONS.map((option) => {
+          const active = option.value === role;
+          return (
+            <Pressable
+              key={option.value}
+              onPress={() => onChange(option.value)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                styles.roleChip,
+                active && { borderColor: theme.tint },
+                pressed && styles.rolePressed,
+              ]}>
+              <ThemedText type="small" themeColor={active ? 'tint' : 'textSecondary'}>
+                {option.label}
+              </ThemedText>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
 function Row({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.row}>
@@ -525,6 +566,25 @@ function Row({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  roleBlock: {
+    gap: Spacing.one,
+  },
+  roleRow: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+  },
+  roleChip: {
+    flex: 1,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    borderRadius: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(128,128,128,0.5)',
+    alignItems: 'center',
+  },
+  rolePressed: {
+    opacity: 0.7,
   },
   safeArea: {
     flex: 1,

@@ -131,6 +131,7 @@ export function summarizeSession(
   gapCount: number,
   gapDurationS: number,
   turns: TurnMetrics[],
+  speedMeanMps = NaN,
 ): SessionMetrics {
   const carving = turns.filter((x) => x.carving).length;
   return {
@@ -145,6 +146,7 @@ export function summarizeSession(
     slipMeanDeg: nanMean(turns.map((x) => x.slipApexDeg)),
     edgeAngleMaxDeg: nanMax(turns.map((x) => x.edgeAngleMaxDeg)),
     radiusMeanM: nanMean(turns.map((x) => x.radiusM)),
+    speedMeanMps,
     loadPeakG: nanMax(turns.map((x) => Math.abs(x.loadApexG))),
     vibrationMeanG2: nanMean(turns.map((x) => x.vibrationG2)),
     turns,

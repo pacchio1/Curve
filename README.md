@@ -1,7 +1,8 @@
 # curve
 
 App iOS (React Native + Expo) che stima la qualità del carving nello sci da discesa
-partendo dai dati IMU di uno o due iPhone fissati alle tibie.
+partendo dai dati IMU di uno o due iPhone: tasca sul femore (standard) o fissati alle
+tibie (configurazione avanzata a due telefoni).
 
 - **Stack:** Expo SDK 58, React Native 0.88, TypeScript strict, Expo Router.
 - **Nessun backend:** sessioni salvate in locale, export/import JSON.
@@ -54,3 +55,5 @@ config/         soglie di default (thresholds.json)
 - `docs/import.md` — formati **CSV/JSON** accettati dall'import, unità e round-trip export
 - `docs/report.md` — **report finale**: checklist dei criteri, decisioni, soglie, limiti,
   comandi quotidiani e prossimi passi
+- `docs/two-phones.md` — modalità **due telefoni** (una gamba per telefono): registrazione
+  con ruolo, unione delle sessioni e simmetria

@@ -73,9 +73,9 @@ export const METRIC_RANGES = {
     domain: [0, 30],
     good: [0, 5],
     digits: 1,
-    note: 'sotto 5° conduzione, 10–30 derapata',
+    note: 'sotto 5° curva pulita, 10–30 gli sci scivolano',
     hint:
-      "Quanto gli sci derapano invece di tagliare. Vicino a 0 = conduzione pulita; alto = scodata.",
+      "Quanto gli sci scivolano di lato invece di tagliare la neve con lo spigolo (quello che si chiama “derapata”). Vicino a 0 = curva pulita; alto = lo sci scappa di lato.",
   },
   edgeDeg: {
     label: 'Edge max',
@@ -93,9 +93,9 @@ export const METRIC_RANGES = {
     domain: [0, 100],
     good: [60, 100],
     digits: 0,
-    note: 'frazione di curve in conduit',
+    note: 'quota di curve tagliate con lo spigolo',
     hint:
-      "Quanta parte delle curve hai condotto tagliando, invece di derapare.",
+      "Percentuale di curve in cui hai tagliato la neve con lo spigolo invece di scivolare di lato. 100% = tutte pulite.",
   },
   rateHz: {
     label: 'Rate',

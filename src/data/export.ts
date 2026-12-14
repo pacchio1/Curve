@@ -9,6 +9,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import { DEFAULT_THRESHOLDS, THRESHOLDS_CALIBRATED } from '@/engine';
+import type { MergeResult } from '@/engine/merge';
 
 import type { StoredAnalysis } from './analyze-session';
 import {
@@ -79,6 +80,7 @@ export function buildSessionExport(meta: SessionMeta, analysis: StoredAnalysis):
       slipMeanDeg: round(metrics.slipMeanDeg, 2),
       edgeAngleMaxDeg: round(metrics.edgeAngleMaxDeg, 2),
       radiusMeanM: round(metrics.radiusMeanM, 2),
+      speedMeanKmh: round(metrics.speedMeanMps * 3.6, 1),
       loadPeakG: round(metrics.loadPeakG, 3),
       vibrationMeanG2: round(metrics.vibrationMeanG2, 5),
     },
@@ -131,6 +133,7 @@ export function buildStoredExport(meta: SessionMeta): CurveExport {
       slipMeanDeg: round(stats.slipMeanDeg, 2),
       edgeAngleMaxDeg: round(stats.edgeAngleMaxDeg, 2),
       radiusMeanM: round(stats.radiusMeanM, 2),
+      speedMeanKmh: null,
       loadPeakG: round(stats.loadPeakG, 3),
       vibrationMeanG2: round(stats.vibrationMeanG2, 5),
     },
@@ -216,6 +219,66 @@ export function shareTurnsCsv(
     buildTurnsCsvFromTurns(meta, turns)
   );
   return shareLocalFile(file, 'text/csv', 'Esporta curve CSV');
+}
+
+export interface MergedLegsInput {
+  left: SessionMeta;
+  right: SessionMeta;
+  result: MergeResult;
+}
+
+/** JSON dell'unione a due gambe: le due sessioni e le statistiche di simmetria. */
+export function buildMergedLegsExport({ left, right, result }: MergedLegsInput) {
+  const roundOrNull = (value: number, digits = 2) => round(value, digits);
+  return {
+    schemaVersion: EXPORT_SCHEMA_VERSION,
+    kind: 'merged-legs',
+    exportedAt: new Date().toISOString(),
+    left: {
+      id: left.id,
+      startedAt: left.startedAt,
+      device: left.device,
+      summary: left.summary,
+    },
+    right: {
+      id: right.id,
+      startedAt: right.startedAt,
+      device: right.device,
+      summary: right.summary,
+    },
+    result: {
+      quality: result.quality,
+      matchRatePct: roundOrNull(result.matchRatePct, 1),
+      sideAgreementPct: roundOrNull(result.sideAgreementPct, 1),
+      edgeDiffMeanDeg: roundOrNull(result.edgeDiffMeanDeg),
+      edgeDiffMaxDeg: roundOrNull(result.edgeDiffMaxDeg),
+      loadRatioMean: roundOrNull(result.loadRatioMean),
+      durationDiffMeanS: roundOrNull(result.durationDiffMeanS),
+      warnings: result.warnings,
+    },
+    turns: result.matches.map((match, index) => ({
+      index: index + 1,
+      side: match.side,
+      apexS: roundOrNull(match.apexS),
+      lagS: roundOrNull(match.lagS, 3),
+      edgeLeftDeg: roundOrNull(match.edgeLeftDeg),
+      edgeRightDeg: roundOrNull(match.edgeRightDeg),
+      edgeDiffDeg: roundOrNull(match.edgeDiffDeg),
+      loadLeftG: roundOrNull(match.loadLeftG, 3),
+      loadRightG: roundOrNull(match.loadRightG, 3),
+      outerLoadG: roundOrNull(match.outerLoadG, 3),
+      innerLoadG: roundOrNull(match.innerLoadG, 3),
+      loadRatio: roundOrNull(match.loadRatio),
+    })),
+  };
+}
+
+export function shareMergedLegs(input: MergedLegsInput): Promise<boolean> {
+  const file = writeExportFile(
+    `curve-unione-${input.left.id}-${input.right.id}.json`,
+    JSON.stringify(buildMergedLegsExport(input), null, 2)
+  );
+  return shareLocalFile(file, 'application/json', 'Esporta unione gambe');
 }
 
 /** Condivide il file grezzo: utile per analisi offline e per il merge a due telefoni. */

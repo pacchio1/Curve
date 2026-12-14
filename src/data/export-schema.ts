@@ -41,6 +41,7 @@ export interface CurveExport {
     slipMeanDeg: number | null;
     edgeAngleMaxDeg: number | null;
     radiusMeanM: number | null;
+    speedMeanKmh: number | null;
     loadPeakG: number | null;
     vibrationMeanG2: number | null;
   };
