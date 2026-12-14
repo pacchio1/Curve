@@ -27,10 +27,14 @@ Con un solo telefono il carico e l'inclinazione sono quelli di una gamba sola. C
 
 1. Esporta il JSON dal telefono 2 (o copia la sessione via USB).
 2. Apri la sessione sul telefono 1 → **Unisci con l'altra gamba**.
-3. Scegli la registrazione dell'altra gamba (la più vicina nel tempo è in cima).
-4. Leggi il risultato: % curve abbinate, direzione concorde, differenza edge,
+3. Se hai il JSON a portata di mano, usa **Importa sessione altra gamba (JSON)**
+   nella schermata di unione (o la sezione **Importa** della sessione): la sessione
+   importata appare subito tra i candidati.
+4. Indica quale gamba è il telefono corrente (Sinistra/Destra) e scegli la
+   registrazione dell'altra gamba (la più vicina nel tempo è in cima).
+5. Leggi il risultato: % curve abbinate, direzione concorde, differenza edge,
    carico esterno/interno.
-5. **Esporta unione (JSON)** per conservare il risultato o analizzarlo offline.
+6. **Esporta unione (JSON)** per conservare il risultato o analizzarlo offline.
 
 Se una delle due sessioni è stata importata da JSON (senza campioni grezzi), l'unione
 usa le curve salvate nel riepilogo.
@@ -40,7 +44,8 @@ usa le curve salvate nel riepilogo.
 - Le curve vengono abbinate per tempo assoluto dell'apice, tolleranza 0,7 s.
 - Se gli orologi dei due telefoni non coincidono l'abbinamento cala: controlla che
   entrambi abbiano data/ora automatiche.
-- Il ruolo indica quale telefono è sulla gamba sinistra/destra: se li inverti, il
-  rapporto esterno/interno si ribalta (l'app lo segnala con "ruoli invertiti").
+- Il ruolo si può indicare sia in registrazione sia nella schermata di unione: se
+  inverti sinistra/destra, il rapporto esterno/interno si ribalta (l'app lo segnala
+  con "ruoli invertiti").
 - Edge e carico restano stime della gamba, non dello sci, e le soglie non sono
   validate sulla neve.

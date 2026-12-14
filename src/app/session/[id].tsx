@@ -13,6 +13,7 @@ import { METRIC_RANGES } from '@/engine/ranges';
 import { tipsForMetrics, type Tip } from '@/engine/tips';
 import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
 import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export';
+import { importSessionFromPicker } from '@/data/import/quick';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
 import { turnStats } from '@/data/serialize';
 import { deleteSession, getSession } from '@/data/session-store';
@@ -136,6 +137,7 @@ function turnsFromMeta(turns: SessionTurn[]): TurnRow[] {
 
 export default function SessionScreen() {
   const theme = useTheme();
+  const [importing, setImporting] = useState(false);
   const params = useLocalSearchParams<{ id: string }>();
   const id = params.id;
 
@@ -222,6 +224,24 @@ export default function SessionScreen() {
     },
     [analysis, meta]
   );
+
+  const importOtherLeg = useCallback(() => {
+    setImporting(true);
+    void importSessionFromPicker()
+      .then((result) => {
+        if (result.status === 'ok') {
+          router.push(`/merge/${id}`);
+        } else if (result.status === 'error') {
+          Alert.alert('Import non riuscito', result.message);
+        }
+      })
+      .catch((cause) => {
+        console.warn('curve: import altra gamba fallito', cause);
+        Alert.alert('Import non riuscito', 'Il file non è leggibile.');
+      })
+      .finally(() => setImporting(false));
+  }, [id]);
+
 
   const hasRaw = (analysis?.sampleCount ?? 0) > 0;
   const metrics = meta ? (analysis && hasRaw ? metricsFromAnalysis(meta, analysis) : metricsFromMeta(meta)) : null;
@@ -351,7 +371,7 @@ export default function SessionScreen() {
               </ThemedView>
             )}
 
-            {meta && meta.device.role !== 'single' && (
+            {meta && (
               <PrimaryButton
                 label="Unisci con l'altra gamba"
                 variant="secondary"
@@ -422,8 +442,20 @@ export default function SessionScreen() {
                       {formatMetric(turn.loadApexG ?? NaN, 1, 'g')}
                     </ThemedText>
                   </View>
-                  <ThemedText type="small" themeColor={turn.carving ? 'tint' : 'warning'}>
-                    {turn.carving ? 'carve' : 'skid'}
+                  <ThemedText
+                    type="small"
+                    themeColor={
+                      Number.isFinite(turn.slipApexDeg ?? NaN)
+                        ? turn.carving
+                          ? 'tint'
+                          : 'warning'
+                        : 'textSecondary'
+                    }>
+                    {Number.isFinite(turn.slipApexDeg ?? NaN)
+                      ? turn.carving
+                        ? 'carve'
+                        : 'skid'
+                      : 'slip n/d'}
                   </ThemedText>
                 </ThemedView>
               ))
@@ -445,6 +477,19 @@ export default function SessionScreen() {
                 onPress={() => share('raw')}
               />
             )}
+
+            <ThemedText type="smallBold" style={styles.sectionTitle}>
+              Importa
+            </ThemedText>
+            <PrimaryButton
+              label={importing ? 'Importo…' : 'Sessione altra gamba (JSON)'}
+              variant="secondary"
+              disabled={importing}
+              onPress={importOtherLeg}
+            />
+            <ThemedText type="small" themeColor="textSecondary">
+              Apre il JSON esportato dall&apos;altro telefono e va alla schermata di unione.
+            </ThemedText>
 
             <ThemedText type="small" themeColor="textSecondary" style={styles.disclaimer}>
               Metriche sperimentali, soglie non validate sulla neve. Il raggio richiede il GPS;

@@ -19,9 +19,14 @@ import type {
   Vec3,
 } from './types';
 
-/** Angolo tra la normale dello sci e la verticale, in gradi (proxy femore). */
+/**
+ * Angolo tra l'asse normale dello sci e la verticale, in gradi (proxy femore).
+ * L'asse e' una retta: un telefono capovolto non e' "inclinato di 166 gradi",
+ * quindi l'angolo viene ripiegato a [0, 90].
+ */
 export function edgeAngleDeg(skiNormal: Vec3): number {
-  return vAngleDeg(skiNormal, [0, 0, 1]);
+  const angle = vAngleDeg(skiNormal, [0, 0, 1]);
+  return angle > 90 ? 180 - angle : angle;
 }
 
 /**
@@ -96,9 +101,9 @@ export function summarizeTurn(input: TurnInputs): TurnMetrics {
   const apexAccel = linearAccelWorld[apexIndex];
   const apexSpeed = input.speedMps?.[apexIndex] ?? NaN;
   const apexHeading = input.headingDeg?.[apexIndex] ?? NaN;
-  const slip = Number.isFinite(apexHeading)
-    ? slipAngleDeg(apexHeading, apexAccel)
-    : slipAngleDeg(0, apexAccel); // senza GPS: X mondo = direzione di moto (calibrata)
+  // Senza direzione di moto lo slip non e' definibile: il frame mondo ha uno
+  // yaw arbitrario (nessuna calibrazione di montaggio), non assumiamo X = moto.
+  const slip = Number.isFinite(apexHeading) ? slipAngleDeg(apexHeading, apexAccel) : NaN;
   const radius = turnRadiusM(apexSpeed, yawRate[apexIndex]);
 
   const vibration = bandPower(
@@ -108,7 +113,9 @@ export function summarizeTurn(input: TurnInputs): TurnMetrics {
     45,
   );
 
-  const carving = Number.isFinite(slip) && slip <= input.thresholds.slipMaxDeg;
+  // Slip negativo = accelerazione opposta al moto (frenata): conta il modulo.
+  const carving =
+    Number.isFinite(slip) && Math.abs(slip) <= input.thresholds.slipMaxDeg;
 
   return {
     side: turn.side,
@@ -133,7 +140,9 @@ export function summarizeSession(
   turns: TurnMetrics[],
   speedMeanMps = NaN,
 ): SessionMetrics {
-  const carving = turns.filter((x) => x.carving).length;
+  // Solo le curve con slip misurabile contano: senza GPS non si inventa 0%.
+  const measured = turns.filter((x) => Number.isFinite(x.slipApexDeg));
+  const carving = measured.filter((x) => x.carving).length;
   return {
     durationS,
     rateHz,
@@ -142,7 +151,7 @@ export function summarizeSession(
     turnCount: turns.length,
     leftTurns: turns.filter((x) => x.side === 'left').length,
     rightTurns: turns.filter((x) => x.side === 'right').length,
-    carvingPercent: turns.length > 0 ? (100 * carving) / turns.length : 0,
+    carvingPercent: measured.length > 0 ? (100 * carving) / measured.length : NaN,
     slipMeanDeg: nanMean(turns.map((x) => x.slipApexDeg)),
     edgeAngleMaxDeg: nanMax(turns.map((x) => x.edgeAngleMaxDeg)),
     radiusMeanM: nanMean(turns.map((x) => x.radiusM)),

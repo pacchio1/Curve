@@ -33,6 +33,8 @@ export interface GpsPoint {
   speed?: number | null;
   heading?: number | null;
   altitude?: number | null;
+  lat?: number | null;
+  lon?: number | null;
 }
 
 export interface AnalyzeOptions {
@@ -67,6 +69,22 @@ export interface TurnWindow {
 
 function finiteVec(v: Vec3): boolean {
   return Number.isFinite(v[0]) && Number.isFinite(v[1]) && Number.isFinite(v[2]);
+}
+
+function movingAverage(values: readonly number[], window: number): number[] {
+  if (window <= 1) {
+    return [...values];
+  }
+  const half = Math.floor(window / 2);
+  return values.map((_, i) => {
+    let sum = 0;
+    let count = 0;
+    for (let j = Math.max(0, i - half); j <= Math.min(values.length - 1, i + half); j += 1) {
+      sum += values[j];
+      count += 1;
+    }
+    return sum / count;
+  });
 }
 
 function emptyAnalysis(): SessionAnalysis {
@@ -186,12 +204,14 @@ export function analyzeSession(
     const sample = filtered[i];
     const accelMs2 = vScale(sample.accel, GRAVITY);
     const accelWorld = qRotate(q, accelMs2);
+    // In g: il carico e le soglie sono espressi in g, non in m/s2.
     linearAccelWorld.push([
-      accelWorld[0],
-      accelWorld[1],
-      accelWorld[2] - GRAVITY,
+      accelWorld[0] / GRAVITY,
+      accelWorld[1] / GRAVITY,
+      accelWorld[2] / GRAVITY - 1,
     ]);
-    yawRate.push(qRotate(q, sample.gyro)[2]);
+    // Giroscopio grezzo: il passabasso a 18 Hz mangiava i picchi di yaw delle curve corte.
+    yawRate.push(qRotate(q, clean[i].gyro)[2]);
     skiNormalWorld.push(qRotate(q, [0, 0, 1]));
     legAxisWorld.push(qRotate(q, [0, 1, 0]));
     accelMagnitudeG.push(vNorm(sample.accel));
@@ -212,9 +232,35 @@ export function analyzeSession(
     const speedPoints = valid
       .filter((p) => Number.isFinite(p.speed) && p.speed >= 0)
       .map((p) => ({ t: p.t, value: p.speed }));
-    const headingPoints = valid
+    let headingPoints = valid
       .filter((p) => Number.isFinite(p.heading) && p.heading >= 0)
       .map((p) => ({ t: p.t, value: p.heading }));
+
+    // Molti fix non hanno il campo heading: ricava la direzione dallo spostamento.
+    if (headingPoints.length === 0 && options.gps) {
+      const positioned = options.gps
+        .filter(
+          (p) =>
+            Number.isFinite(p.tMs) &&
+            Number.isFinite(p.lat ?? NaN) &&
+            Number.isFinite(p.lon ?? NaN)
+        )
+        .sort((a, b) => a.tMs - b.tMs);
+      for (let i = 1; i < positioned.length; i += 1) {
+        const a = positioned[i - 1];
+        const b = positioned[i];
+        const dNorth = ((b.lat as number) - (a.lat as number)) * 111_320;
+        const dEast =
+          ((b.lon as number) - (a.lon as number)) *
+          111_320 *
+          Math.cos((((a.lat as number) + (b.lat as number)) / 2) * (Math.PI / 180));
+        if (Math.hypot(dNorth, dEast) < 3) {
+          continue; // fermo o GPS rumoroso: direzione inaffidabile
+        }
+        const deg = (Math.atan2(dEast, dNorth) * 180) / Math.PI;
+        headingPoints.push({ t: ((a.tMs + b.tMs) / 2 - start) / 1000, value: (deg + 360) % 360 });
+      }
+    }
 
     if (speedPoints.length > 0) {
       speedMps = interpolateAtTimes(speedPoints, t);
@@ -224,12 +270,14 @@ export function analyzeSession(
     }
   }
 
-  const turns = segmentTurns(t, yawRate, segmentOptionsFromThresholds(thresholds));
+  // Media mobile ~0.15 s: lo yaw grezzo alterna segno a ogni passo e spezzava le curve.
+  const smoothedYawRate = movingAverage(yawRate, Math.max(1, Math.round(rateHz * 0.15)));
+  const turns = segmentTurns(t, smoothedYawRate, segmentOptionsFromThresholds(thresholds));
   const turnMetrics = turns.map((turn) =>
     summarizeTurn({
       turn,
       t,
-      yawRate,
+      yawRate: smoothedYawRate,
       linearAccelWorld,
       skiNormalWorld,
       legAxisWorld,

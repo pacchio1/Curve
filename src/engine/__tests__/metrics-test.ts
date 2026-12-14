@@ -12,6 +12,11 @@ import type { Turn, Vec3 } from '../types';
 const near = (a: number, b: number, tol = 1e-6) => expect(Math.abs(a - b)).toBeLessThan(tol);
 
 describe('metriche elementari', () => {
+  test('edge angle: asse ripiegato a [0, 90] anche a testa in giu', () => {
+    near(edgeAngleDeg([0, 0, -1]), 0);
+    near(edgeAngleDeg([0, Math.sin(Math.PI / 6), -Math.cos(Math.PI / 6)]), 30, 1e-6);
+  });
+
   test('edge angle: normale verticale = 0, inclinata 30 = 30', () => {
     near(edgeAngleDeg([0, 0, 1]), 0);
     near(edgeAngleDeg([0, Math.sin(Math.PI / 6), Math.cos(Math.PI / 6)]), 30);
@@ -91,7 +96,7 @@ describe('riepilogo curva e sessione', () => {
     expect(m.carving).toBe(true);
   });
 
-  test('senza GPS il raggio e NaN ma lo slip resta calcolato', () => {
+  test('senza direzione di moto slip e carving sono ignoti (NaN), non zero', () => {
     const m = summarizeTurn({
       turn,
       t,
@@ -104,7 +109,8 @@ describe('riepilogo curva e sessione', () => {
       thresholds: DEFAULT_THRESHOLDS,
     });
     expect(m.radiusM).toBeNaN();
-    near(m.slipApexDeg, 0, 1e-6);
+    expect(m.slipApexDeg).toBeNaN();
+    expect(m.carving).toBe(false);
   });
 
   test('riepilogo sessione', () => {
@@ -116,6 +122,7 @@ describe('riepilogo curva e sessione', () => {
       skiNormalWorld,
       legAxisWorld,
       accelMagnitudeG,
+      headingDeg: t.map(() => 0),
       fs: FS,
       thresholds: DEFAULT_THRESHOLDS,
     });
@@ -126,5 +133,20 @@ describe('riepilogo curva e sessione', () => {
     expect(s.carvingPercent).toBe(100);
     near(s.edgeAngleMaxDeg, 20, 1e-6);
     near(s.loadPeakG, 0, 1e-6);
+  });
+
+  test('riepilogo senza slip misurabile: carvingPercent e NaN', () => {
+    const m = summarizeTurn({
+      turn,
+      t,
+      yawRate,
+      linearAccelWorld,
+      skiNormalWorld,
+      legAxisWorld,
+      accelMagnitudeG,
+      fs: FS,
+      thresholds: DEFAULT_THRESHOLDS,
+    });
+    expect(summarizeSession(3, FS, 0, 0, [m]).carvingPercent).toBeNaN();
   });
 });

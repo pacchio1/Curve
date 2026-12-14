@@ -10,19 +10,14 @@ import { Spacing } from '@/constants/theme';
 import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
 import { shareMergedLegs } from '@/data/export';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
+import { importSessionFromPicker } from '@/data/import/quick';
 import { getSession, listSessions } from '@/data/session-store';
 import type { SessionMeta } from '@/data/session-types';
 import { mergeLegs, type MergeLeg, type MergeResult } from '@/engine/merge';
 import { useTheme } from '@/hooks/use-theme';
 
-function oppositeRole(role: SessionMeta['device']['role']): SessionMeta['device']['role'] | null {
-  if (role === 'left') {
-    return 'right';
-  }
-  if (role === 'right') {
-    return 'left';
-  }
-  return null;
+function oppositeSide(side: 'left' | 'right'): 'left' | 'right' {
+  return side === 'left' ? 'right' : 'left';
 }
 
 function roleLabel(role: SessionMeta['device']['role']): string {
@@ -71,16 +66,16 @@ function legFromMeta(meta: SessionMeta): MergeLeg {
   };
 }
 
-function legOf(meta: SessionMeta): MergeLeg {
+function legOf(meta: SessionMeta, role: 'left' | 'right'): MergeLeg {
   try {
     const analysis = analyzeStoredSession(meta);
     if (analysis.sampleCount > 0) {
-      return legFromAnalysis(meta, analysis);
+      return { ...legFromAnalysis(meta, analysis), role };
     }
   } catch (cause) {
     console.warn('curve: analisi per merge fallita', cause);
   }
-  return legFromMeta(meta);
+  return { ...legFromMeta(meta), role };
 }
 
 function qualityLabel(quality: MergeResult['quality']): { text: string; tone: 'good' | 'warn' } {
@@ -93,24 +88,44 @@ export default function MergeScreen() {
   const theme = useTheme();
   const params = useLocalSearchParams<{ id: string }>();
   const current = useMemo(() => getSession(params.id), [params.id]);
+  const [currentSide, setCurrentSide] = useState<'left' | 'right'>(
+    current?.device.role === 'right' ? 'right' : 'left'
+  );
+  const [sessions, setSessions] = useState(() => listSessions());
 
   const candidates = useMemo(() => {
     if (!current) {
       return [];
     }
-    const wanted = oppositeRole(current.device.role);
-    if (!wanted) {
-      return [];
-    }
     const currentStart = startedAtMs(current);
-    return listSessions()
-      .filter((session) => session.id !== current.id && session.device.role === wanted)
+    return sessions
+      .filter((session) => session.id !== current.id)
       .sort((a, b) => Math.abs(startedAtMs(a) - currentStart) - Math.abs(startedAtMs(b) - currentStart));
-  }, [current]);
+  }, [current, sessions]);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [result, setResult] = useState<MergeResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [importing, setImporting] = useState(false);
+
+  const importLeg = useCallback(() => {
+    setImporting(true);
+    void importSessionFromPicker()
+      .then((outcome) => {
+        if (outcome.status === 'ok') {
+          setSessions(listSessions());
+          setSelectedId(outcome.id);
+          setResult(null);
+        } else if (outcome.status === 'error') {
+          Alert.alert('Import non riuscito', outcome.message);
+        }
+      })
+      .catch((cause) => {
+        console.warn('curve: import altra gamba fallito', cause);
+        Alert.alert('Import non riuscito', 'Il file non è leggibile.');
+      })
+      .finally(() => setImporting(false));
+  }, []);
 
   // Con un solo candidato lo seleziona da solo, senza stato derivato in un effect.
   const activeId = selectedId ?? (candidates.length === 1 ? candidates[0].id : null);
@@ -124,7 +139,10 @@ export default function MergeScreen() {
     setResult(null);
     setTimeout(() => {
       try {
-        const merged = mergeLegs(legOf(current), legOf(selected));
+        const merged = mergeLegs(
+          legOf(current, currentSide),
+          legOf(selected, oppositeSide(currentSide))
+        );
         setResult(merged);
       } catch (cause) {
         console.warn('curve: merge fallito', cause);
@@ -133,15 +151,15 @@ export default function MergeScreen() {
         setBusy(false);
       }
     }, 50);
-  }, [current, selected]);
+  }, [current, currentSide, selected]);
 
   const share = useCallback(() => {
     if (!current || !selected || !result) {
       return;
     }
     void shareMergedLegs({
-      left: current.device.role === 'left' ? current : selected,
-      right: current.device.role === 'right' ? current : selected,
+      left: currentSide === 'left' ? current : selected,
+      right: currentSide === 'right' ? current : selected,
       result,
     })
       .then((ok) => {
@@ -153,7 +171,7 @@ export default function MergeScreen() {
         console.warn('curve: export merge fallito', cause);
         Alert.alert('Export fallito', 'Non è stato possibile creare il file.');
       });
-  }, [current, result, selected]);
+  }, [current, currentSide, result, selected]);
 
   if (!current) {
     return (
@@ -180,18 +198,51 @@ export default function MergeScreen() {
             Unisci gambe
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            {formatDateTime(current.startedAt)} · {roleLabel(current.device.role)}. Scegli la
-            registrazione dell&apos;altra gamba: devono essere partite insieme.
+            {formatDateTime(current.startedAt)}. Scegli quale gamba è questo telefono e la
+            registrazione dell&apos;altra: devono essere partite insieme.
           </ThemedText>
         </View>
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+          <ThemedView type="backgroundElement" style={styles.card}>
+            <ThemedText type="smallBold">Questo telefono è la gamba</ThemedText>
+            <View style={styles.sideRow}>
+              {(['left', 'right'] as const).map((side) => {
+                const active = side === currentSide;
+                return (
+                  <Pressable
+                    key={side}
+                    onPress={() => {
+                      setCurrentSide(side);
+                      setResult(null);
+                    }}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.sideChip,
+                      active && { borderColor: theme.tint },
+                      pressed && styles.pressed,
+                    ]}>
+                    <ThemedText type="small" themeColor={active ? 'tint' : 'textSecondary'}>
+                      {side === 'left' ? 'Sinistra' : 'Destra'}
+                    </ThemedText>
+                  </Pressable>
+                );
+              })}
+            </View>
+            <PrimaryButton
+              label={importing ? 'Importo…' : 'Importa sessione altra gamba (JSON)'}
+              variant="secondary"
+              disabled={importing}
+              onPress={importLeg}
+            />
+          </ThemedView>
+
           {candidates.length === 0 ? (
             <ThemedView type="backgroundElement" style={styles.card}>
               <ThemedText type="smallBold">Nessuna sessione dell&apos;altra gamba</ThemedText>
               <ThemedText type="small" themeColor="textSecondary">
-                Registra con il secondo telefono scegliendo il ruolo opposto (in “Nuova
-                sessione”), poi torna qui.
+                Registra con il secondo telefono (anche senza scegliere un ruolo) e importa
+                qui il suo JSON esportato, oppure copia la sessione via USB.
               </ThemedText>
             </ThemedView>
           ) : (
@@ -209,7 +260,9 @@ export default function MergeScreen() {
                     <View style={styles.candidateMain}>
                       <ThemedText type="smallBold">{formatDateTime(session.startedAt)}</ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
-                        {roleLabel(session.device.role)}
+                        {session.device.role !== 'single'
+                          ? `${roleLabel(session.device.role)} · `
+                          : ''}
                         {session.summary
                           ? ` · ${formatDuration(session.summary.durationS)} · ${session.summary.rateHz.toFixed(0)} Hz`
                           : ''}
@@ -376,5 +429,17 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  sideRow: {
+    flexDirection: 'row',
+    gap: Spacing.one,
+  },
+  sideChip: {
+    flex: 1,
+    paddingVertical: Spacing.one,
+    borderRadius: Spacing.two,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(128,128,128,0.5)',
+    alignItems: 'center',
   },
 });

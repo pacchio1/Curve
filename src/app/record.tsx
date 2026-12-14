@@ -131,7 +131,7 @@ export default function RecordScreen() {
     });
     setSaved({ id, summary, gps: gpsWasActive });
     setPhase('saved');
-  }, [gpsActive, role, stopRecorder]);
+  }, [gpsActive, stopRecorder]);
 
   const beginRecording = useCallback(
     async (gpsRequested: boolean) => {
@@ -215,7 +215,7 @@ export default function RecordScreen() {
         }
       }, 500);
     },
-    [clearUiTimer, stopRecorder]
+    [clearUiTimer, role, stopRecorder]
   );
 
   const handleStart = useCallback(async () => {
