@@ -113,14 +113,19 @@ jobs:
       - name: Build .app (senza firma)
         run: |
           # dev -> Debug (carica da Metro); release -> Release (bundle JS embedded).
-          xcodebuild -workspace "$WORKSPACE" \
-            -scheme "$SCHEME" \
-            -configuration "$XCODE_CONFIG" \
-            -destination 'generic/platform=iOS' \
-            -derivedDataPath build \
-            CODE_SIGNING_ALLOWED=NO \
-            CODE_SIGNING_REQUIRED=NO \
-            CODE_SIGN_IDENTITY=""
+          # Lo scan dei moduli Expo ha un timeout di 5 s e sul runner puo' scadere
+          # ("Build again to retry the scan"): un secondo tentativo e' il rimedio.
+          build() {
+            xcodebuild -workspace "$WORKSPACE" \
+              -scheme "$SCHEME" \
+              -configuration "$XCODE_CONFIG" \
+              -destination 'generic/platform=iOS' \
+              -derivedDataPath build \
+              CODE_SIGNING_ALLOWED=NO \
+              CODE_SIGNING_REQUIRED=NO \
+              CODE_SIGN_IDENTITY=""
+          }
+          build || { echo "Primo tentativo fallito: nuovo tentativo (scan moduli Expo)"; build; }
 
       - name: Pacchettizza IPA
         run: |
