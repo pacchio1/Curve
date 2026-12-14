@@ -32,6 +32,7 @@ export default function RootLayout() {
         <Stack.Screen name="session/[id]" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="import" options={{ animation: 'slide_from_right' }} />
         <Stack.Screen name="settings" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen name="debug" options={{ animation: 'slide_from_right' }} />
       </Stack>
     </ThemeProvider>
   );

@@ -139,7 +139,7 @@ export default function SettingsScreen() {
           <ThemedView type="backgroundElement" style={styles.card}>
             <ThemedText type="smallBold">Limiti noti</ThemedText>
             <ThemedText type="small" themeColor="textSecondary">
-              La tibia non è lo sci: edge e carico sono stime. Il GPS di iOS è raggruppato
+              Il femore non è lo sci: edge e carico sono stime. Il GPS di iOS è raggruppato
               (~0,3 Hz) e rumoroso a bassa velocità. La pressione plantare non è misurata. Le
               soglie non sono validate su neve. Non usare per decisioni di sicurezza.
             </ThemedText>

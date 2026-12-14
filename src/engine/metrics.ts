@@ -5,7 +5,7 @@
  * - mondo: Z up, X lungo la direzione di moto dopo la calibrazione;
  * - a_c = accelerazione lineare orizzontale (gravita' rimossa);
  * - slip = 90 - angolo(velocita', a_c): 0 = carve puro, 90 = derapata pura;
- * - carico = componente dell'accelerazione lineare lungo l'asse della tibia;
+ * - carico = componente dell'accelerazione lineare lungo l'asse della gamba (femore);
  * - vibrazione = potenza della banda 20-45 Hz (richiede fs >= 100 Hz).
  */
 
@@ -19,7 +19,7 @@ import type {
   Vec3,
 } from './types';
 
-/** Angolo tra la normale dello sci e la verticale, in gradi (proxy tibia). */
+/** Angolo tra la normale dello sci e la verticale, in gradi (proxy femore). */
 export function edgeAngleDeg(skiNormal: Vec3): number {
   return vAngleDeg(skiNormal, [0, 0, 1]);
 }
@@ -48,7 +48,7 @@ export function turnRadiusM(speedMps: number, yawRateRadS: number): number {
   return speedMps / w;
 }
 
-/** Carico lungo un asse (per esempio la tibia), in g, gravita' esclusa. */
+/** Carico lungo un asse (per esempio la gamba), in g, gravita' esclusa. */
 export function loadAlongAxisG(linearAccel: Vec3, axis: Vec3): number {
   return vDot(linearAccel, vNormalize(axis));
 }
@@ -61,8 +61,8 @@ export interface TurnInputs {
   linearAccelWorld: readonly Vec3[];
   /** Normale dello sci nel frame mondo (proxy: asse del telefono calibrato). */
   skiNormalWorld: readonly Vec3[];
-  /** Asse della tibia nel frame mondo. */
-  shinAxisWorld: readonly Vec3[];
+  /** Asse della gamba (femore) nel frame mondo. */
+  legAxisWorld: readonly Vec3[];
   /** Accelerazione grezza in g per la banda di vibrazione (magnitudine). */
   accelMagnitudeG: readonly number[];
   /** Velocita' in m/s, opzionale (GPS). */
@@ -75,14 +75,14 @@ export interface TurnInputs {
 
 /** Calcola le metriche di una curva. I campi senza dato sono NaN. */
 export function summarizeTurn(input: TurnInputs): TurnMetrics {
-  const { turn, t, yawRate, linearAccelWorld, skiNormalWorld, shinAxisWorld } = input;
+  const { turn, t, yawRate, linearAccelWorld, skiNormalWorld, legAxisWorld } = input;
   const { startIndex, endIndex, apexIndex } = turn;
 
   const edge: number[] = [];
   const load: number[] = [];
   for (let i = startIndex; i <= endIndex; i++) {
     edge.push(edgeAngleDeg(skiNormalWorld[i]));
-    load.push(loadAlongAxisG(linearAccelWorld[i], shinAxisWorld[i]));
+    load.push(loadAlongAxisG(linearAccelWorld[i], legAxisWorld[i]));
   }
 
   let edgeChange = 0;

@@ -56,8 +56,8 @@ diverso: servono dati reali.
 
 ## 4. Limiti noti
 
-- **Tibia ≠ sci**: edge angle e carico sono stime dell'inclinazione/carico della
-  tibia, non dello sci.
+- **Femore ≠ sci**: edge angle e carico sono stime dell'inclinazione/carico della
+  coscia (tasca sul femore), non dello sci.
 - **Niente pressione plantare**: il carving si deduce da slip e vibrazione.
 - **GPS lento e rumoroso**: ~0,3 Hz, raggio affidabile solo a velocità > 3 m/s;
   senza GPS raggio e slip-GPS non sono disponibili.

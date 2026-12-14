@@ -1,5 +1,5 @@
 /**
- * Calibrazione: dal frame del telefono (sconosciuto, fissato alla tibia)
+ * Calibrazione: dal frame del telefono (sconosciuto, in tasca sul femore)
  * al frame "mondo" con Z verticale e X lungo la direzione di moto.
  *
  * Assunzioni (documentate, da validare su neve):

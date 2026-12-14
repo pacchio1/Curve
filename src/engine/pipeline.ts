@@ -178,7 +178,7 @@ export function analyzeSession(
   const yawRate: number[] = [];
   const linearAccelWorld: Vec3[] = [];
   const skiNormalWorld: Vec3[] = [];
-  const shinAxisWorld: Vec3[] = [];
+  const legAxisWorld: Vec3[] = [];
   const accelMagnitudeG: number[] = [];
 
   for (let i = 0; i < filtered.length; i += 1) {
@@ -193,7 +193,7 @@ export function analyzeSession(
     ]);
     yawRate.push(qRotate(q, sample.gyro)[2]);
     skiNormalWorld.push(qRotate(q, [0, 0, 1]));
-    shinAxisWorld.push(qRotate(q, [0, 1, 0]));
+    legAxisWorld.push(qRotate(q, [0, 1, 0]));
     accelMagnitudeG.push(vNorm(sample.accel));
   }
 
@@ -232,7 +232,7 @@ export function analyzeSession(
       yawRate,
       linearAccelWorld,
       skiNormalWorld,
-      shinAxisWorld,
+      legAxisWorld,
       accelMagnitudeG,
       speedMps,
       headingDeg,

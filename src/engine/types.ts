@@ -55,7 +55,7 @@ export interface TurnMetrics {
   side: TurnSide;
   durationS: number;
   turnAngleDeg: number;
-  /** Angolo di inclinazione medio durante la curva, in gradi (proxy tibia, non sci). */
+  /** Angolo di inclinazione medio durante la curva, in gradi (proxy femore, non sci). */
   edgeAngleMeanDeg: number;
   /** Massima inclinazione, in gradi. */
   edgeAngleMaxDeg: number;
@@ -65,7 +65,7 @@ export interface TurnMetrics {
   slipApexDeg: number;
   /** Raggio stimato all'apice, in metri (NaN senza GPS). */
   radiusM: number;
-  /** Carico lungo la tibia all'apice, in g, gravita' esclusa. */
+  /** Carico lungo la gamba all'apice, in g, gravita' esclusa. */
   loadApexG: number;
   /** Potenza della banda 20-45 Hz durante la curva, in g^2. */
   vibrationG2: number;

@@ -22,7 +22,7 @@ Il codice delle metriche deve essere **TypeScript puro, testabile senza telefono
 ## 2. OBIETTIVO
 
 Costruire **curve**, app iOS (React Native + Expo) che stima la qualità del carving nello
-sci da discesa a partire dai dati IMU di uno o due iPhone (uno per tibia), e montare la
+sci da discesa a partire dai dati IMU di uno o due iPhone (tasca sul femore; configurazione avanzata: uno per tibia), e montare la
 catena che la porta sull'iPhone senza Mac e senza Apple Developer Program:
 
 1. ambiente host + Docker + toolchain come da `env.md`;
@@ -234,7 +234,7 @@ proprietarie di Carv e non spacciare soglie inventate per validate.
 
 - **Frame**: telefono (accel/gyro) → mondo tramite filtro di atteggiamento (Madgwick o
   complementare, puro TypeScript). Salva il quaternione o la matrice di rotazione.
-- **Montaggio**: telefono fissato alla tibia, orientamento sconosciuto. Calibra:
+- **Montaggio**: telefono in tasca sul femore (standard) o fissato alla tibia (avanzato, due telefoni), orientamento sconosciuto. Calibra:
   verticale dalla gravità; avanti dello sci da 3 s di scivolata dritta (o dal GPS se
   disponibile); matrice per gamba destra/sinistra. Se la calibrazione manca, usa un
   default e marca la sessione `calibrationConfidence: "low"`.
@@ -258,7 +258,7 @@ proprietarie di Carv e non spacciare soglie inventate per validate.
 
 | Metrica | Calcolo | Output | Limite / nota |
 |---|---|---|---|
-| **Edge angle** | rollio dello sci attorno all'asse longitudinale, dal rollio della tibia, meno lo zero di calibrazione; correggi con la pendenza se stimabile | serie temporale, picco per curva, tempo al picco, `early/late` | la tibia non è lo sci: è una stima; lo zero su pista piana assorbe la pendenza |
+| **Edge angle** | rollio dello sci attorno all'asse longitudinale, dal rollio della gamba, meno lo zero di calibrazione; correggi con la pendenza se stimabile | serie temporale, picco per curva, tempo al picco, `early/late` | la gamba non è lo sci: è una stima; lo zero su pista piana assorbe la pendenza |
 | **Edge change** | zero crossing di `ω_n`; qualità = roll rate al crossing e durata della transizione | durata, roll rate, smoothness | richiede buona stima dell'atteggiamento |
 | **Slip angle** | angolo tra heading dello sci e direzione del moto. Stima IMU: togli la gravità, prendi la componente orizzontale `a_c`; in carve stazionario la velocità è ⟂ ad `a_c`, quindi `slip ≈ 90° − angle(heading, a_c)`. Con GPS: `slip = angle(heading, course over ground)` se v > 3 m/s | deg per curva, % tempo sotto soglia | l'accelerazione tangenziale (frenata) sporca la stima IMU; il GPS è rumoroso a bassa velocità; usa il GPS per validare, non per l'MVP live |
 | **Raggio** | `r = v / ω_n` (ω in rad/s) alla massima inclinazione; alternativa `r = v² / abs(a_c)` | mediana, IQR, variabilità | serve la velocità GPS; senza GPS marca "non disponibile", non inventare |
@@ -500,7 +500,7 @@ Installa la **release build** e ripeti il test in modalità aereo, senza Metro: 
 condizione d'uso reale in montagna.
 
 Report finale: checklist OK/FAIL, decisioni (runner, SDK, firma, background), soglie usate,
-limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi passi
+limiti (pressione, GPS, femore≠sci, rate iOS), comandi quotidiani, prossimi passi
 (neve + video, simmetria, merge 2 telefoni).
 
 > **Esito (14/12)**: report in [`docs/report.md`](docs/report.md). Validazione a casa fatta
@@ -546,7 +546,7 @@ limiti (pressione, GPS, tibia≠sci, rate iOS), comandi quotidiani, prossimi pas
 | Batteria al freddo | misura nella prova | power bank/custodia, riduzione rate |
 
 Limiti fisici da scrivere nel report: a 100 Hz il Nyquist è 50 Hz (vibrazioni sopra non
-misurabili); il GPS a 1 Hz è lento e rumoroso a bassa velocità; la tibia non è lo sci;
+misurabili); il GPS a 1 Hz è lento e rumoroso a bassa velocità; il femore non è lo sci;
 la pressione plantare non c'è; il cold drain della batteria è reale.
 
 ## 12. OUTPUT ATTESO

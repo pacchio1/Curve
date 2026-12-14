@@ -3,10 +3,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MetricBar } from '@/components/metric-bar';
 import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { METRIC_RANGES } from '@/engine/ranges';
 import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
 import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
@@ -18,7 +20,14 @@ function sideLabel(side: 'left' | 'right'): string {
   return side === 'left' ? 'Sx' : 'Dx';
 }
 
+function meanOf(values: number[]): number {
+  const valid = values.filter((value) => Number.isFinite(value));
+  return valid.length > 0 ? valid.reduce((sum, value) => sum + value, 0) / valid.length : NaN;
+}
+
 interface ViewMetrics {
+  speedKmh: number;
+  turnDurationS: number;
   turnCount: number;
   leftTurns: number;
   rightTurns: number;
@@ -41,6 +50,10 @@ function metricsFromMeta(meta: SessionMeta): ViewMetrics {
   const rateHz = summary?.rateHz ?? 0;
   const gapPct = summary?.gapPct ?? 0;
   return {
+    speedKmh: NaN,
+    turnDurationS: meanOf(
+      meta.turns.map((turn) => turn.durationS ?? NaN)
+    ),
     turnCount: stats.turnCount,
     leftTurns: stats.leftTurns,
     rightTurns: stats.rightTurns,
@@ -60,6 +73,8 @@ function metricsFromMeta(meta: SessionMeta): ViewMetrics {
 function metricsFromAnalysis(meta: SessionMeta, analysis: StoredAnalysis): ViewMetrics {
   const metrics = analysis.metrics;
   return {
+    speedKmh: NaN,
+    turnDurationS: meanOf(metrics.turns.map((turn) => turn.durationS)),
     turnCount: metrics.turnCount,
     leftTurns: metrics.leftTurns,
     rightTurns: metrics.rightTurns,
@@ -252,24 +267,28 @@ export default function SessionScreen() {
 
               <View style={styles.rows}>
                 <Row label="Durata" value={formatDuration(metrics.durationS)} />
-                <Row label="Rate" value={formatMetric(metrics.rateHz, 1, 'Hz')} />
-                <Row label="Buchi" value={formatMetric(metrics.gapPct, 1, '%')} />
-                <Row label="Slip medio" value={formatMetric(metrics.slipMeanDeg, 1, '°')} />
-                <Row label="Edge max" value={formatMetric(metrics.edgeAngleMaxDeg, 1, '°')} />
-                <Row
-                  label="Raggio medio"
-                  value={
-                    Number.isFinite(metrics.radiusMeanM)
-                      ? formatMetric(metrics.radiusMeanM, 1, 'm')
-                      : 'serve GPS'
-                  }
-                />
-                <Row label="Carico picco" value={formatMetric(metrics.loadPeakG, 2, 'g')} />
-                <Row
-                  label="Vibrazione"
-                  value={formatMetric(metrics.vibrationMeanG2, 4, 'g²')}
-                />
+                <Row label="Vibrazione" value={formatMetric(metrics.vibrationMeanG2, 4, 'g²')} />
               </View>
+            </ThemedView>
+
+            <ThemedView type="backgroundElement" style={styles.card}>
+              <ThemedText type="smallBold">Dati della sciata</ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                Banda verde = intervallo consigliato. Tocca una voce per la spiegazione.
+              </ThemedText>
+              <MetricBar range={METRIC_RANGES.carvingPct} value={metrics.carvingPercent} />
+              <MetricBar range={METRIC_RANGES.slipDeg} value={Math.abs(metrics.slipMeanDeg)} />
+              <MetricBar range={METRIC_RANGES.loadG} value={metrics.loadPeakG} />
+              <MetricBar range={METRIC_RANGES.edgeDeg} value={metrics.edgeAngleMaxDeg} />
+              <MetricBar range={METRIC_RANGES.radiusM} value={metrics.radiusMeanM} unavailableLabel="serve GPS" />
+              <MetricBar range={METRIC_RANGES.turnDurationS} value={metrics.turnDurationS} />
+              <MetricBar range={METRIC_RANGES.speedKmh} value={metrics.speedKmh} unavailableLabel="serve GPS" />
+            </ThemedView>
+
+            <ThemedView type="backgroundElement" style={styles.card}>
+              <ThemedText type="smallBold">Qualità dei dati</ThemedText>
+              <MetricBar range={METRIC_RANGES.rateHz} value={metrics.rateHz} />
+              <MetricBar range={METRIC_RANGES.gapPct} value={metrics.gapPct} />
             </ThemedView>
 
             {!hasRaw && (
@@ -361,7 +380,7 @@ export default function SessionScreen() {
 
             <ThemedText type="small" themeColor="textSecondary" style={styles.disclaimer}>
               Metriche sperimentali, soglie non validate sulla neve. Il raggio richiede il GPS;
-              la tibia non è lo sci: edge e carico sono stime.
+              il femore non è lo sci: edge e carico sono stime.
             </ThemedText>
 
             <Pressable onPress={handleDelete} hitSlop={8} accessibilityRole="button">

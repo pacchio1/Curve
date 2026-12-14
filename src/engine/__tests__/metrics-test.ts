@@ -54,7 +54,7 @@ describe('riepilogo curva e sessione', () => {
   const linearAccel: Vec3 = [0, 0.5, 0]; // laterale puro (verso sinistra)
   const linearAccelWorld = t.map(() => linearAccel);
   const skiNormalWorld = t.map(() => skiNormal);
-  const shinAxisWorld = t.map(() => [0, 0, 1] as Vec3);
+  const legAxisWorld = t.map(() => [0, 0, 1] as Vec3);
   const accelMagnitudeG = t.map((s, i) =>
     s >= 1 && s < 2 ? 1 + 0.5 * Math.sin((2 * Math.PI * 30 * i) / FS) : 1,
   );
@@ -75,7 +75,7 @@ describe('riepilogo curva e sessione', () => {
       yawRate,
       linearAccelWorld,
       skiNormalWorld,
-      shinAxisWorld,
+      legAxisWorld,
       accelMagnitudeG,
       speedMps: t.map(() => 10),
       headingDeg: t.map(() => 0),
@@ -86,7 +86,7 @@ describe('riepilogo curva e sessione', () => {
     near(m.edgeAngleMaxDeg, 20, 1e-6);
     near(m.slipApexDeg, 0, 1e-6);
     near(m.radiusM, 20, 1e-6);
-    near(m.loadApexG, 0, 1e-6); // asse tibia verticale, accelerazione laterale
+    near(m.loadApexG, 0, 1e-6); // asse gamba verticale, accelerazione laterale
     expect(m.vibrationG2).toBeGreaterThan(0.01);
     expect(m.carving).toBe(true);
   });
@@ -98,7 +98,7 @@ describe('riepilogo curva e sessione', () => {
       yawRate,
       linearAccelWorld,
       skiNormalWorld,
-      shinAxisWorld,
+      legAxisWorld,
       accelMagnitudeG,
       fs: FS,
       thresholds: DEFAULT_THRESHOLDS,
@@ -114,7 +114,7 @@ describe('riepilogo curva e sessione', () => {
       yawRate,
       linearAccelWorld,
       skiNormalWorld,
-      shinAxisWorld,
+      legAxisWorld,
       accelMagnitudeG,
       fs: FS,
       thresholds: DEFAULT_THRESHOLDS,

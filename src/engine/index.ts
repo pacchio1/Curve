@@ -6,4 +6,5 @@ export * from './calibration';
 export * from './segmentation';
 export * from './metrics';
 export * from './thresholds';
+export * from './ranges';
 export * from './pipeline';
