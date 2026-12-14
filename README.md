@@ -49,6 +49,8 @@ src/config/     soglie e preset di import
   (senza Mac), con troubleshooting degli errori reali
 - `docs/app-store.md` — come passare al **App Store** e TestFlight: account, firma di
   distribuzione, metadati, review e checklist
+- `docs/background.md` — protocollo del test **schermo spento** (Fase 2) e come leggere
+  rate/buchi per decidere tra B1 e modulo nativo
 
 ## Crediti
 

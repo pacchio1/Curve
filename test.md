@@ -458,6 +458,7 @@ release pubblica.
    (permesso posizione "Sempre"). Se l'unica via è A (Sensor Logger + import), **chiedi
    conferma all'utente**: cambia l'esperienza d'uso. Se nessuna funziona entro il timebox,
    **fermati e riporta**: niente mock, niente "fatto".
+   Protocollo di misura e criteri di lettura: [`docs/background.md`](docs/background.md).
 
 **Verifica**: evidenza di una registrazione in background riuscita + rate misurabile.
 **Checkpoint**: attendi conferma prima di costruire tutto il motore.

@@ -179,6 +179,8 @@ Stampa un report con:
   - sviluppo live (loop principale): `docker compose run --rm dev npx expo start --tunnel` → QR → **development build** installata (Expo Go solo se supporta SDK 58);
   - build iOS reale: `git push` → Actions → release; install: `xcross install curve-unsigned-release.ipa --no-launch`;
   - log: `idevicesyslog | grep -i NOME_APP`; screenshot: `idevicescreenshot shot.png`.
+- Documenti collegati: `docs/ios-deploy.md` (firma e rinnovo), `docs/background.md`
+  (test schermo spento), `docs/app-store.md` (pubblicazione e TestFlight).
 
 **Criteri di accettazione:**
 1. `docker run --rm hello-world` OK e `idevice_id -l` stampa un UDID;
