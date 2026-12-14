@@ -1,0 +1,495 @@
+import Constants from 'expo-constants';
+import * as Device from 'expo-device';
+import { router } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, AppState, Pressable, StyleSheet, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { PrimaryButton } from '@/components/primary-button';
+import { ThemedText } from '@/components/themed-text';
+import { ThemedView } from '@/components/themed-view';
+import { Spacing } from '@/constants/theme';
+import { formatDuration } from '@/data/format';
+import { createSession, finalizeSession, type SessionWriter } from '@/data/session-store';
+import type { SessionSummary } from '@/data/session-types';
+import { useBatteryLevel } from '@/hooks/use-battery';
+import {
+  requestLocationPermissions,
+  startBackgroundGps,
+  stopBackgroundGps,
+  type LocationPermissions,
+} from '@/sensors/background-location';
+import { ImuRecorder } from '@/sensors/recorder';
+import type { StreamStatsSnapshot } from '@/sensors/stream-stats';
+
+const TARGET_HZ = 100;
+const COUNTDOWN_S = 3;
+const WARN_RATE_HZ = 80;
+const WARN_GAP_PCT = 5;
+
+type Phase = 'idle' | 'countdown' | 'recording' | 'saved';
+
+function summaryFromStats(stats: StreamStatsSnapshot): SessionSummary {
+  return {
+    samples: stats.samples,
+    durationS: stats.elapsedS,
+    rateHz: stats.meanRateHz,
+    gapCount: stats.gapCount,
+    gapDurationS: stats.gapDurationS,
+    gapPct: stats.gapPct,
+    maxGapS: stats.maxGapS,
+  };
+}
+
+export default function RecordScreen() {
+  const battery = useBatteryLevel();
+
+  const [phase, setPhase] = useState<Phase>('idle');
+  const [countdown, setCountdown] = useState(COUNTDOWN_S);
+  const [stats, setStats] = useState<StreamStatsSnapshot | null>(null);
+  const [gpsActive, setGpsActive] = useState(false);
+  const [permissions, setPermissions] = useState<LocationPermissions | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ id: string; summary: SessionSummary } | null>(null);
+
+  const recorderRef = useRef<ImuRecorder | null>(null);
+  const writerRef = useRef<SessionWriter | null>(null);
+  const sessionIdRef = useRef<string | null>(null);
+  const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const uiTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const mountedRef = useRef(true);
+
+  const clearCountdown = useCallback(() => {
+    if (countdownTimerRef.current) {
+      clearInterval(countdownTimerRef.current);
+      countdownTimerRef.current = null;
+    }
+  }, []);
+
+  const clearUiTimer = useCallback(() => {
+    if (uiTimerRef.current) {
+      clearInterval(uiTimerRef.current);
+      uiTimerRef.current = null;
+    }
+  }, []);
+
+  const stopRecorder = useCallback(
+    (status: 'complete' | 'interrupted'): { id: string; summary: SessionSummary } | null => {
+      const recorder = recorderRef.current;
+      const writer = writerRef.current;
+      const id = sessionIdRef.current;
+
+      clearUiTimer();
+
+      if (!recorder || !id) {
+        return null;
+      }
+
+      const final = recorder.stop();
+      recorderRef.current = null;
+      writer?.flush();
+      writerRef.current = null;
+
+      const summary = summaryFromStats(final);
+      finalizeSession(id, summary, status);
+      sessionIdRef.current = null;
+      return { id, summary };
+    },
+    [clearUiTimer]
+  );
+
+  const handleStop = useCallback(async () => {
+    const result = stopRecorder('complete');
+    await stopBackgroundGps();
+    setGpsActive(false);
+    if (!result) {
+      return;
+    }
+    const { id, summary } = result;
+    setStats({
+      samples: summary.samples,
+      elapsedS: summary.durationS,
+      rateHz: summary.rateHz,
+      meanRateHz: summary.rateHz,
+      gapCount: summary.gapCount,
+      gapDurationS: summary.gapDurationS,
+      gapPct: summary.gapPct,
+      maxGapS: summary.maxGapS,
+    });
+    setSaved({ id, summary });
+    setPhase('saved');
+  }, [stopRecorder]);
+
+  const beginRecording = useCallback(
+    async (gpsRequested: boolean) => {
+      const appVersion = Constants.expoConfig?.version ?? '0.0.0';
+      const recorder = new ImuRecorder({
+        targetHz: TARGET_HZ,
+        onSamples: (samples) => writerRef.current?.addSamples(samples),
+        onStats: (next) => {
+          if (mountedRef.current) {
+            setStats(next);
+          }
+        },
+        onError: (cause) => {
+          if (mountedRef.current) {
+            setError(cause instanceof Error ? cause.message : 'Errore dei sensori');
+          }
+        },
+      });
+
+      const available = await recorder.isAvailable();
+      if (!mountedRef.current) {
+        return;
+      }
+      if (!available) {
+        setError('Accelerometro o giroscopio non disponibili su questo dispositivo.');
+        setPhase('idle');
+        return;
+      }
+
+      const { meta, writer } = createSession({
+        appVersion,
+        device: {
+          model: Device.modelName ?? null,
+          osVersion: Device.osVersion ?? null,
+          role: 'single',
+        },
+        targetRateHz: TARGET_HZ,
+        gps: gpsRequested,
+      });
+
+      sessionIdRef.current = meta.id;
+      writerRef.current = writer;
+
+      let gpsRunning = false;
+      if (gpsRequested) {
+        gpsRunning = await startBackgroundGps(meta.id);
+      }
+      if (!mountedRef.current) {
+        recorder.stop();
+        writer.flush();
+        await stopBackgroundGps();
+        finalizeSession(meta.id, summaryFromStats(recorder.getStats()), 'interrupted');
+        sessionIdRef.current = null;
+        writerRef.current = null;
+        return;
+      }
+      setGpsActive(gpsRunning);
+
+      recorderRef.current = recorder;
+      const started = await recorder.start();
+      if (!started) {
+        stopRecorder('interrupted');
+        await stopBackgroundGps();
+        if (mountedRef.current) {
+          setError('Avvio dei sensori fallito. Riprova.');
+          setPhase('idle');
+        }
+        return;
+      }
+
+      if (!mountedRef.current) {
+        return;
+      }
+      setError(null);
+      setPhase('recording');
+      clearUiTimer();
+      uiTimerRef.current = setInterval(() => {
+        const active = recorderRef.current;
+        if (active) {
+          setStats(active.getStats());
+        }
+      }, 500);
+    },
+    [clearUiTimer, stopRecorder]
+  );
+
+  const handleStart = useCallback(async () => {
+    if (phase !== 'idle') {
+      return;
+    }
+    setError(null);
+    clearCountdown();
+
+    const perms = await requestLocationPermissions();
+    if (!mountedRef.current) {
+      return;
+    }
+    setPermissions(perms);
+
+    const gpsRequested = perms.background;
+    setCountdown(COUNTDOWN_S);
+    setPhase('countdown');
+
+    let remaining = COUNTDOWN_S;
+    countdownTimerRef.current = setInterval(() => {
+      remaining -= 1;
+      if (!mountedRef.current) {
+        clearCountdown();
+        return;
+      }
+      if (remaining <= 0) {
+        clearCountdown();
+        void beginRecording(gpsRequested);
+        return;
+      }
+      setCountdown(remaining);
+    }, 1000);
+  }, [beginRecording, clearCountdown, phase]);
+
+  const handleCancelCountdown = useCallback(() => {
+    clearCountdown();
+    setCountdown(COUNTDOWN_S);
+    setPhase('idle');
+  }, [clearCountdown]);
+
+  const handleBack = useCallback(() => {
+    if (phase === 'countdown') {
+      handleCancelCountdown();
+      return;
+    }
+    if (phase === 'recording') {
+      Alert.alert('Registrazione in corso', 'Vuoi terminare e salvare la sessione?', [
+        { text: 'Continua', style: 'cancel' },
+        {
+          text: 'Termina e salva',
+          style: 'destructive',
+          onPress: () => {
+            void handleStop().then(() => router.replace('/'));
+          },
+        },
+      ]);
+      return;
+    }
+    router.back();
+  }, [handleCancelCountdown, handleStop, phase]);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      clearCountdown();
+      clearUiTimer();
+      if (recorderRef.current) {
+        stopRecorder('interrupted');
+        void stopBackgroundGps();
+      }
+    };
+  }, [clearCountdown, clearUiTimer, stopRecorder]);
+
+  // Scrivi su disco quando l'app va in background: crash recovery.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'background' || state === 'inactive') {
+        recorderRef.current?.flushNow();
+        writerRef.current?.flush();
+      }
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const elapsed = stats?.elapsedS ?? 0;
+  const rate = stats?.rateHz ?? 0;
+  const gapPct = stats?.gapPct ?? 0;
+  const rateLow = stats !== null && stats.elapsedS > 3 && rate < WARN_RATE_HZ;
+  const gapsHigh = stats !== null && stats.elapsedS > 3 && gapPct > WARN_GAP_PCT;
+  const showWarning = phase === 'recording' && (rateLow || gapsHigh);
+
+  return (
+    <ThemedView style={styles.container}>
+      <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <Pressable onPress={handleBack} hitSlop={16} accessibilityRole="button">
+            <ThemedText type="small" themeColor="tint">
+              {phase === 'recording' ? 'Termina' : 'Indietro'}
+            </ThemedText>
+          </Pressable>
+          <ThemedText type="subtitle" style={styles.title}>
+            Registra
+          </ThemedText>
+          <ThemedText type="small" themeColor="textSecondary">
+            Accelerometro e giroscopio a {TARGET_HZ} Hz.
+          </ThemedText>
+        </View>
+
+        {error && (
+          <ThemedView type="backgroundElement" style={styles.card}>
+            <ThemedText type="small" themeColor="warning">
+              {error}
+            </ThemedText>
+          </ThemedView>
+        )}
+
+        <ThemedView type="backgroundElement" style={styles.card}>
+          <View style={styles.timerRow}>
+            <ThemedText type="title" style={styles.timer}>
+              {formatDuration(elapsed)}
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {phase === 'recording' ? 'registrazione' : phase === 'saved' ? 'salvata' : 'pronta'}
+            </ThemedText>
+          </View>
+
+          <View style={styles.rows}>
+            <Row label="Rate" value={`${rate.toFixed(0)} Hz`} />
+            <Row label="Campioni" value={String(stats?.samples ?? 0)} />
+            <Row label="Buchi" value={`${gapPct.toFixed(1)} %`} />
+            <Row
+              label="Batteria"
+              value={battery === null ? '—' : `${battery} %`}
+            />
+            <Row label="GPS" value={gpsActive ? 'attivo in background' : 'spento'} />
+          </View>
+
+          {showWarning && (
+            <ThemedText type="small" themeColor="warning">
+              {rateLow
+                ? `Rate sotto ${WARN_RATE_HZ} Hz: la banda 20–45 Hz non è misurabile.`
+                : `Buchi oltre il ${WARN_GAP_PCT}%: il segnale ha interruzioni.`}
+            </ThemedText>
+          )}
+        </ThemedView>
+
+        {(rateLow || gapsHigh) && phase === 'recording' && (
+          <ThemedText type="small" themeColor="warning" style={styles.hint}>
+            Se lo schermo è spento, questo è il test della Fase 2: lascia registrare 5 minuti e
+            controlla se i campioni continuano ad arrivare.
+          </ThemedText>
+        )}
+
+        {phase === 'saved' && saved && (
+          <ThemedView type="backgroundElement" style={styles.card}>
+            <ThemedText type="smallBold">Sessione salvata</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {saved.summary.samples} campioni, {saved.summary.gapCount} buchi,{' '}
+              {saved.summary.rateHz.toFixed(1)} Hz medi.
+            </ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              {saved.summary.gapPct > WARN_GAP_PCT
+                ? 'Attenzione: molti buchi. Se lo schermo era spento, la strategia background non regge.'
+                : 'Segnale continuo: nessun buco rilevante.'}
+            </ThemedText>
+          </ThemedView>
+        )}
+
+        <View style={styles.actions}>
+          {phase === 'idle' && (
+            <>
+              <PrimaryButton label="Inizia registrazione" onPress={() => void handleStart()} />
+              <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
+                Ti verranno chiesti i permessi per movimento e posizione. Il GPS serve a stimare
+                velocità e raggio; senza, le metriche IMU funzionano lo stesso.
+              </ThemedText>
+            </>
+          )}
+
+          {phase === 'countdown' && (
+            <>
+              <ThemedText type="title" style={styles.countdown}>
+                {countdown}
+              </ThemedText>
+              <PrimaryButton label="Annulla" variant="secondary" onPress={handleCancelCountdown} />
+            </>
+          )}
+
+          {phase === 'recording' && (
+            <>
+              <PrimaryButton label="Termina e salva" onPress={() => void handleStop()} />
+              {permissions && !permissions.background && (
+                <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
+                  Posizione “Sempre” non concessa: se blocchi lo schermo i campioni potrebbero
+                  fermarsi.
+                </ThemedText>
+              )}
+            </>
+          )}
+
+          {phase === 'saved' && (
+            <>
+              <PrimaryButton label="Torna alla home" onPress={() => router.replace('/')} />
+              <PrimaryButton
+                label="Nuova sessione"
+                variant="secondary"
+                onPress={() => {
+                  setSaved(null);
+                  setStats(null);
+                  setPhase('idle');
+                }}
+              />
+            </>
+          )}
+        </View>
+      </SafeAreaView>
+    </ThemedView>
+  );
+}
+
+function Row({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.row}>
+      <ThemedText type="small" themeColor="textSecondary">
+        {label}
+      </ThemedText>
+      <ThemedText type="small">{value}</ThemedText>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+  },
+  safeArea: {
+    flex: 1,
+    paddingHorizontal: Spacing.four,
+    paddingBottom: Spacing.three,
+    gap: Spacing.three,
+  },
+  header: {
+    paddingTop: Spacing.two,
+    gap: Spacing.two,
+  },
+  title: {
+    fontSize: 28,
+    lineHeight: 34,
+  },
+  card: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    gap: Spacing.two,
+  },
+  timerRow: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: Spacing.two,
+  },
+  timer: {
+    fontSize: 44,
+    lineHeight: 50,
+  },
+  rows: {
+    gap: Spacing.one,
+  },
+  row: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.two,
+  },
+  actions: {
+    marginTop: 'auto',
+    gap: Spacing.two,
+  },
+  countdown: {
+    textAlign: 'center',
+    fontSize: 64,
+    lineHeight: 72,
+  },
+  hint: {
+    textAlign: 'center',
+  },
+  note: {
+    textAlign: 'center',
+  },
+});

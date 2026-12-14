@@ -4,6 +4,10 @@ import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { useColorScheme } from 'react-native';
 
+// Registra il task di posizione in background al top level: deve esistere
+// anche quando il sistema riattiva l'app fuori dalla schermata di registrazione.
+import '@/sensors/background-location';
+
 SplashScreen.preventAutoHideAsync();
 
 export default function RootLayout() {
@@ -21,6 +25,10 @@ export default function RootLayout() {
       <Stack screenOptions={{ headerShown: false }}>
         <Stack.Screen name="index" />
         <Stack.Screen name="sensors" options={{ animation: 'slide_from_right' }} />
+        <Stack.Screen
+          name="record"
+          options={{ animation: 'slide_from_right', gestureEnabled: false }}
+        />
       </Stack>
     </ThemeProvider>
   );

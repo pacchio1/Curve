@@ -1,45 +1,130 @@
 import Constants from 'expo-constants';
-import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { PrimaryButton } from '@/components/primary-button';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
-import { useTheme } from '@/hooks/use-theme';
+import { formatDateTime, formatDuration } from '@/data/format';
+import { listSessions, recoverInterruptedSessions } from '@/data/session-store';
+import type { SessionMeta } from '@/data/session-types';
+import { getLocationPermissions, type LocationPermissions } from '@/sensors/background-location';
+
+function locationLabel(permissions: LocationPermissions | null): string {
+  if (!permissions) {
+    return 'verifica…';
+  }
+  if (permissions.background) {
+    return 'sempre (background ok)';
+  }
+  if (permissions.foreground) {
+    return 'durante l’uso';
+  }
+  return 'non concessa';
+}
+
+function statusLabel(status: SessionMeta['status']): string | null {
+  if (status === 'recording') {
+    return 'in corso';
+  }
+  if (status === 'interrupted') {
+    return 'interrotta';
+  }
+  return null;
+}
 
 export default function HomeScreen() {
-  const theme = useTheme();
   const version = Constants.expoConfig?.version ?? '0.0.0';
+
+  const [sessions, setSessions] = useState<SessionMeta[]>([]);
+  const [permissions, setPermissions] = useState<LocationPermissions | null>(null);
+
+  useFocusEffect(
+    useCallback(() => {
+      recoverInterruptedSessions();
+      setSessions(listSessions());
+      getLocationPermissions().then(setPermissions);
+    }, [])
+  );
 
   return (
     <ThemedView style={styles.container}>
       <SafeAreaView style={styles.safeArea} edges={['top', 'bottom']}>
-        <View style={styles.hero}>
-          <ThemedText type="title">curve</ThemedText>
+        <View style={styles.header}>
+          <View style={styles.hero}>
+            <ThemedText type="title">curve</ThemedText>
+            <ThemedText type="small" themeColor="textSecondary">
+              versione {version}
+            </ThemedText>
+          </View>
+
+          <ThemedView type="backgroundElement" style={styles.permissions}>
+            <View style={styles.permissionRow}>
+              <ThemedText type="small" themeColor="textSecondary">
+                Posizione
+              </ThemedText>
+              <ThemedText type="small">{locationLabel(permissions)}</ThemedText>
+            </View>
+            <ThemedText type="small" themeColor="textSecondary">
+              Per registrare a schermo spento serve il permesso “Sempre”.
+            </ThemedText>
+          </ThemedView>
+        </View>
+
+        <View style={styles.listHeader}>
+          <ThemedText type="smallBold">Sessioni</ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
-            versione {version}
+            {sessions.length === 0 ? 'nessuna' : `${sessions.length}`}
           </ThemedText>
         </View>
 
-        <View style={styles.actions}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Apri il test dei sensori"
-            onPress={() => router.push('/sensors')}
-            style={({ pressed }) => [
-              styles.primary,
-              { backgroundColor: theme.tint },
-              pressed && styles.pressed,
-            ]}>
-            <ThemedText type="smallBold" style={styles.primaryLabel}>
-              Test sensori
+        <ScrollView style={styles.list} contentContainerStyle={styles.listContent}>
+          {sessions.length === 0 ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.empty}>
+              Nessuna sessione. Registra la prima discesa (o prova 5 minuti a piedi).
             </ThemedText>
-          </Pressable>
+          ) : (
+            sessions.map((session) => {
+              const badge = statusLabel(session.status);
+              return (
+                <ThemedView key={session.id} type="backgroundElement" style={styles.sessionRow}>
+                  <View style={styles.sessionMain}>
+                    <ThemedText type="smallBold">{formatDateTime(session.startedAt)}</ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      {session.summary
+                        ? `${formatDuration(session.summary.durationS)} · ${session.summary.rateHz.toFixed(0)} Hz · buchi ${session.summary.gapPct.toFixed(1)}%`
+                        : 'dati non disponibili'}
+                    </ThemedText>
+                  </View>
+                  {badge && (
+                    <ThemedText type="small" themeColor="warning">
+                      {badge}
+                    </ThemedText>
+                  )}
+                </ThemedView>
+              );
+            })
+          )}
+        </ScrollView>
+
+        <View style={styles.actions}>
+          <PrimaryButton
+            label="Nuova sessione"
+            onPress={() => router.push('/record')}
+            accessibilityLabel="Avvia una nuova registrazione"
+          />
+          <PrimaryButton
+            label="Test sensori"
+            variant="secondary"
+            onPress={() => router.push('/sensors')}
+          />
         </View>
 
         <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
-          Registrazione e metriche nelle prossime fasi.
+          Dati solo sul telefono. Le metriche sono sperimentali e non ancora validate sulla neve.
         </ThemedText>
       </SafeAreaView>
     </ThemedView>
@@ -54,31 +139,59 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: Spacing.four,
     paddingBottom: Spacing.three,
+    gap: Spacing.three,
+  },
+  header: {
+    gap: Spacing.three,
+    paddingTop: Spacing.two,
   },
   hero: {
-    flex: 1,
     alignItems: 'center',
-    justifyContent: 'center',
+    gap: Spacing.one,
+  },
+  permissions: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    gap: Spacing.one,
+  },
+  permissionRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: Spacing.two,
+  },
+  listHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  list: {
+    flex: 1,
+  },
+  listContent: {
+    gap: Spacing.two,
+    paddingBottom: Spacing.two,
+  },
+  empty: {
+    textAlign: 'center',
+    marginTop: Spacing.four,
+  },
+  sessionRow: {
+    padding: Spacing.three,
+    borderRadius: Spacing.three,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: Spacing.two,
+  },
+  sessionMain: {
+    gap: Spacing.half,
+    flexShrink: 1,
   },
   actions: {
     gap: Spacing.two,
   },
-  primary: {
-    height: 52,
-    borderRadius: 16,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  primaryLabel: {
-    color: '#ffffff',
-    fontSize: 17,
-  },
-  pressed: {
-    opacity: 0.75,
-  },
   note: {
     textAlign: 'center',
-    marginTop: Spacing.three,
   },
 });
