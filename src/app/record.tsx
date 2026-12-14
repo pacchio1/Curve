@@ -35,7 +35,8 @@ function summaryFromStats(stats: StreamStatsSnapshot): SessionSummary {
   return {
     samples: stats.samples,
     durationS: stats.elapsedS,
-    rateHz: stats.meanRateHz,
+    // Rate recente: il media sull'intera sessione e' falsato dalle pause.
+    rateHz: stats.rateHz,
     gapCount: stats.gapCount,
     gapDurationS: stats.gapDurationS,
     gapPct: stats.gapPct,

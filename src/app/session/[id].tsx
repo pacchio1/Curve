@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -185,6 +185,16 @@ export default function SessionScreen() {
     };
   }, [id]);
 
+  // Tornando dal merge la sessione e' cambiata: ricarica il meta al focus.
+  useFocusEffect(
+    useCallback(() => {
+      const stored = getSession(id);
+      if (stored) {
+        setMeta(stored);
+      }
+    }, [id])
+  );
+
   const handleDelete = useCallback(() => {
     Alert.alert(
       'Eliminare la sessione?',
@@ -249,6 +259,11 @@ export default function SessionScreen() {
   const hasRaw = (analysis?.sampleCount ?? 0) > 0;
   const metrics = meta ? (analysis && hasRaw ? metricsFromAnalysis(meta, analysis) : metricsFromMeta(meta)) : null;
   const turns = analysis && hasRaw ? turnsFromAnalysis(analysis) : meta ? turnsFromMeta(meta.turns) : [];
+  const gpsUnavailableLabel = hasRaw
+    ? meta?.gps
+      ? 'GPS senza velocità'
+      : 'serve GPS'
+    : "non incluso nell'import";
   const tips: Tip[] = metrics
     ? tipsForMetrics({
         turnCount: metrics.turnCount,
@@ -336,13 +351,13 @@ export default function SessionScreen() {
               <MetricBar
                 range={METRIC_RANGES.radiusM}
                 value={metrics.radiusMeanM}
-                unavailableLabel={meta?.gps ? 'GPS senza velocità' : 'serve GPS'}
+                unavailableLabel={gpsUnavailableLabel}
               />
               <MetricBar range={METRIC_RANGES.turnDurationS} value={metrics.turnDurationS} />
               <MetricBar
                 range={METRIC_RANGES.speedKmh}
                 value={metrics.speedKmh}
-                unavailableLabel={meta?.gps ? 'GPS senza velocità' : 'serve GPS'}
+                unavailableLabel={gpsUnavailableLabel}
               />
             </ThemedView>
 
@@ -485,6 +500,61 @@ export default function SessionScreen() {
               />
             )}
 
+            {meta?.merge && (
+              <ThemedView type="backgroundElement" style={styles.card}>
+                <View style={styles.mergeHeader}>
+                  <ThemedText type="smallBold">Unione gambe</ThemedText>
+                  <ThemedText
+                    type="small"
+                    style={{
+                      color: meta.merge.quality === 'high' ? '#34C759' : theme.warning,
+                    }}>
+                    qualità {meta.merge.quality === 'high' ? 'buona' : 'bassa'}
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Curve abbinate
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {formatMetric(meta.merge.matchRatePct ?? NaN, 0, '%')} ({meta.merge.matchedTurns})
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Direzione concorde
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {formatMetric(meta.merge.sideAgreementPct ?? NaN, 0, '%')}
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Differenza edge
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {formatMetric(meta.merge.edgeDiffMeanDeg ?? NaN, 1, '°')} medi ·{' '}
+                    {formatMetric(meta.merge.edgeDiffMaxDeg ?? NaN, 1, '°')} max
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Carico esterno/interno
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {Number.isFinite(meta.merge.loadRatioMean ?? NaN)
+                      ? `${(meta.merge.loadRatioMean as number).toFixed(1)}:1`
+                      : 'n/d'}
+                  </ThemedText>
+                </View>
+                {meta.merge.warnings.map((warning, index) => (
+                  <ThemedText key={index} type="small" themeColor="warning">
+                    {warning}
+                  </ThemedText>
+                ))}
+              </ThemedView>
+            )}
+
             <ThemedText type="smallBold" style={styles.sectionTitle}>
               Importa
             </ThemedText>
@@ -603,6 +673,17 @@ const styles = StyleSheet.create({
   },
   tipText: {
     flex: 1,
+  },
+  mergeHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  mergeRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: Spacing.two,
   },
   disclaimer: {
     textAlign: 'center',

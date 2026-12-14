@@ -11,7 +11,7 @@ import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-sessio
 import { shareMergedLegs } from '@/data/export';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
 import { importSessionFromPicker } from '@/data/import/quick';
-import { getSession, listSessions } from '@/data/session-store';
+import { getSession, listSessions, updateSessionMerge } from '@/data/session-store';
 import type { SessionMeta } from '@/data/session-types';
 import { mergeLegs, type MergeLeg, type MergeResult } from '@/engine/merge';
 import { useTheme } from '@/hooks/use-theme';
@@ -164,6 +164,29 @@ export default function MergeScreen() {
       }
     }, 50);
   }, [current, effectiveSide, selected]);
+
+  const saveMerge = useCallback(() => {
+    if (!current || !selected || !result) {
+      return;
+    }
+    const finite = (value: number) => (Number.isFinite(value) ? value : null);
+    const saved = updateSessionMerge(current.id, {
+      otherSessionId: selected.id,
+      quality: result.quality,
+      matchRatePct: finite(result.matchRatePct),
+      sideAgreementPct: finite(result.sideAgreementPct),
+      edgeDiffMeanDeg: finite(result.edgeDiffMeanDeg),
+      edgeDiffMaxDeg: finite(result.edgeDiffMaxDeg),
+      loadRatioMean: finite(result.loadRatioMean),
+      durationDiffMeanS: finite(result.durationDiffMeanS),
+      matchedTurns: result.matches.length,
+      warnings: result.warnings,
+      savedAt: new Date().toISOString(),
+    });
+    if (saved) {
+      Alert.alert('Unione salvata', 'La trovi nella schermata della sessione.');
+    }
+  }, [current, result, selected]);
 
   const share = useCallback(() => {
     if (!current || !selected || !result) {
@@ -384,6 +407,7 @@ export default function MergeScreen() {
                 </>
               )}
 
+              <PrimaryButton label="Salva unione nella sessione" onPress={saveMerge} />
               <PrimaryButton label="Esporta unione (JSON)" variant="secondary" onPress={share} />
             </>
           )}

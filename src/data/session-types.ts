@@ -56,6 +56,22 @@ export interface SessionTurn {
   carving: boolean;
 }
 
+/** Esito dell'unione di due gambe, salvato nella sessione corrente. */
+export interface SessionMergeSummary {
+  /** Sessione dell'altra gamba usata per l'unione. */
+  otherSessionId: string;
+  quality: 'high' | 'low';
+  matchRatePct: number | null;
+  sideAgreementPct: number | null;
+  edgeDiffMeanDeg: number | null;
+  edgeDiffMaxDeg: number | null;
+  loadRatioMean: number | null;
+  durationDiffMeanS: number | null;
+  matchedTurns: number;
+  warnings: string[];
+  savedAt: string;
+}
+
 export interface SessionMeta {
   schemaVersion: typeof SCHEMA_VERSION;
   id: string;
@@ -72,6 +88,8 @@ export interface SessionMeta {
   syncMarkers: { t: number; note: string }[];
   /** Pause della registrazione (secondi dall'inizio): escluse da buchi e rate. */
   pauses?: { startS: number; endS: number }[];
+  /** Unione a due gambe salvata da questa sessione. */
+  merge?: SessionMergeSummary | null;
   summary: SessionSummary | null;
   turns: SessionTurn[];
 }

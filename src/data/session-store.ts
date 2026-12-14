@@ -220,6 +220,20 @@ export function finalizeSession(
   return updated;
 }
 
+/** Salva l'esito dell'unione a due gambe nella sessione. */
+export function updateSessionMerge(
+  id: string,
+  merge: SessionMeta['merge']
+): SessionMeta | null {
+  const meta = getSession(id);
+  if (!meta) {
+    return null;
+  }
+  const updated: SessionMeta = { ...meta, merge: merge ?? null };
+  writeMeta(updated);
+  return updated;
+}
+
 /** Salva le curve serializzate (import JSON). */
 export function updateSessionTurns(id: string, turns: SessionTurn[]): SessionMeta | null {
   const meta = getSession(id);
