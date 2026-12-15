@@ -28,8 +28,12 @@ const ROLE_TITLES: Record<SessionMeta['device']['role'], string> = {
 
 /** Titolo principale mostrato in home e in testa alla schermata sessione. */
 export function sessionDisplayTitle(meta: SessionMeta): string {
+  // Un nome scelto dall'utente vale sempre, singola o unione che sia.
+  if (meta.title) {
+    return meta.title;
+  }
   if (isMergedSession(meta)) {
-    return meta.title ?? mergedSessionTitle(meta.startedAt);
+    return mergedSessionTitle(meta.startedAt);
   }
   return `${ROLE_TITLES[meta.device.role]} · ${formatDateTime(meta.startedAt)}`;
 }

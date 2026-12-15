@@ -1,6 +1,6 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { MetricBar } from '@/components/metric-bar';
@@ -18,7 +18,7 @@ import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
 import { isMergedSession, sessionDisplayTitle } from '@/data/session-display';
 import { turnStats } from '@/data/serialize';
 import { readGpsPoints } from '@/data/raw';
-import { deleteSession, getSession } from '@/data/session-store';
+import { deleteSession, getSession, updateSessionTitle } from '@/data/session-store';
 import type { DeviceRole, SessionMeta, SessionTurn } from '@/data/session-types';
 
 function sideLabel(side: 'left' | 'right'): string {
@@ -163,6 +163,8 @@ function sideArrow(side: 'left' | 'right'): string {
 export default function SessionScreen() {
   const theme = useTheme();
   const [importing, setImporting] = useState(false);
+  const [renaming, setRenaming] = useState(false);
+  const [titleDraft, setTitleDraft] = useState('');
   const params = useLocalSearchParams<{ id: string }>();
   const id = params.id;
 
@@ -237,6 +239,26 @@ export default function SessionScreen() {
       }
     }, [id])
   );
+
+  const startRename = useCallback(() => {
+    if (!meta) {
+      return;
+    }
+    setTitleDraft(meta.title ?? sessionDisplayTitle(meta));
+    setRenaming(true);
+  }, [meta]);
+
+  const saveRename = useCallback(() => {
+    const saved = updateSessionTitle(id, titleDraft);
+    if (saved) {
+      setMeta(saved);
+    }
+    setRenaming(false);
+  }, [id, titleDraft]);
+
+  const cancelRename = useCallback(() => {
+    setRenaming(false);
+  }, []);
 
   const handleDelete = useCallback(() => {
     Alert.alert(
@@ -332,18 +354,66 @@ export default function SessionScreen() {
               Indietro
             </ThemedText>
           </Pressable>
-          <ThemedText type="subtitle" style={styles.title}>
-            {meta ? sessionDisplayTitle(meta) : 'Sessione'}
-          </ThemedText>
-          <ThemedText type="small" themeColor="textSecondary">
-            {meta
-              ? isMergedSession(meta)
-                ? `Unione salvata di due gambe · ${meta.device.model ?? 'iPhone'}${roleLabel(meta.device.role) ? ` (${roleLabel(meta.device.role)} su questo telefono)` : ''}`
-                : `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}${
-                    roleLabel(meta.device.role) ? ` · ${roleLabel(meta.device.role)}` : ''
-                  }`
-              : '—'}
-          </ThemedText>
+          {renaming ? (
+            <>
+              <TextInput
+                value={titleDraft}
+                onChangeText={setTitleDraft}
+                onSubmitEditing={saveRename}
+                returnKeyType="done"
+                autoFocus
+                selectTextOnFocus
+                accessibilityLabel="Nome della sessione"
+                placeholder="Nome della sessione"
+                placeholderTextColor={theme.textSecondary}
+                style={[
+                  styles.titleInput,
+                  { color: theme.text, borderColor: theme.tint, backgroundColor: theme.backgroundElement },
+                ]}
+              />
+              <View style={styles.renameRow}>
+                <Pressable onPress={saveRename} hitSlop={8} accessibilityRole="button">
+                  <ThemedText type="smallBold" themeColor="tint">
+                    Salva nome
+                  </ThemedText>
+                </Pressable>
+                <Pressable onPress={cancelRename} hitSlop={8} accessibilityRole="button">
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Annulla
+                  </ThemedText>
+                </Pressable>
+                <ThemedText type="small" themeColor="textSecondary">
+                  vuoto = nome automatico
+                </ThemedText>
+              </View>
+            </>
+          ) : (
+            <>
+              <ThemedText type="subtitle" style={styles.title}>
+                {meta ? sessionDisplayTitle(meta) : 'Sessione'}
+              </ThemedText>
+              <ThemedText type="small" themeColor="textSecondary">
+                {meta
+                  ? isMergedSession(meta)
+                    ? `Unione salvata di due gambe · ${meta.device.model ?? 'iPhone'}${roleLabel(meta.device.role) ? ` (${roleLabel(meta.device.role)} su questo telefono)` : ''}`
+                    : `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}${
+                        roleLabel(meta.device.role) ? ` · ${roleLabel(meta.device.role)}` : ''
+                      }`
+                  : '—'}
+              </ThemedText>
+              {meta && (
+                <Pressable
+                  onPress={startRename}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel="Rinomina sessione">
+                  <ThemedText type="small" themeColor="tint">
+                    ✎ Rinomina
+                  </ThemedText>
+                </Pressable>
+              )}
+            </>
+          )}
         </View>
 
         {loading && (
@@ -778,6 +848,21 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 28,
     lineHeight: 34,
+  },
+  titleInput: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: '600',
+    borderWidth: 1,
+    borderRadius: Spacing.two,
+    paddingHorizontal: Spacing.two,
+    paddingVertical: Spacing.two,
+  },
+  renameRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    flexWrap: 'wrap',
   },
   scroll: {
     flex: 1,

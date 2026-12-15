@@ -254,6 +254,21 @@ export function updateSessionMerge(
   return updated;
 }
 
+/**
+ * Rinomina la sessione. Titolo vuoto = nessuno (torna il titolo automatico:
+ * "Unione gambe Sx + Dx · data" per le unioni, ruolo+data per le singole).
+ */
+export function updateSessionTitle(id: string, title: string | null): SessionMeta | null {
+  const meta = getSession(id);
+  if (!meta) {
+    return null;
+  }
+  const trimmed = title?.trim() ?? '';
+  const updated: SessionMeta = { ...meta, title: trimmed.length > 0 ? trimmed : null };
+  writeMeta(updated);
+  return updated;
+}
+
 /** Salva le curve serializzate (import JSON). */
 export function updateSessionTurns(id: string, turns: SessionTurn[]): SessionMeta | null {
   const meta = getSession(id);

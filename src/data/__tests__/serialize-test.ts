@@ -112,6 +112,17 @@ describe('titoli sessione', () => {
     expect(sessionDisplayTitle(legacy)).toContain('Unione gambe');
   });
 
+  it('nome personalizzato: vince su titolo automatico (singola e unione)', () => {
+    const custom: SessionMeta = {
+      ...base,
+      title: 'Pista rossa — mattina',
+      device: { model: null, osVersion: null, role: 'left' },
+    };
+    expect(sessionDisplayTitle(custom)).toBe('Pista rossa — mattina');
+    const customMerged: SessionMeta = { ...custom, kind: 'merged' };
+    expect(sessionDisplayTitle(customMerged)).toBe('Pista rossa — mattina');
+  });
+
   it('singola con ruolo: titolo con gamba e data', () => {
     const single: SessionMeta = {
       ...base,
