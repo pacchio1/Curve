@@ -2,7 +2,7 @@
 
 **Il tuo carving, misurato. Con l'iPhone che hai già in tasca: niente sensori da comprare, niente account, niente cloud.**
 
-curve registra accelerometro, giroscopio (100 Hz) e GPS durante la discesa e traduce la sciata in numeri leggibili: quante curve, quanta parte hai carvato davvero, quanto scivolano gli sci, quanta inclinazione tieni, che carico spingi e che raggio disegni. Ogni metrica ha una banda verde, una spiegazione terra terra e un consiglio. E l'export della sessione può finire nelle mani di un **Coach AI** che ti dice cosa allenare.
+curve registra accelerometro, giroscopio (100 Hz) e GPS durante la discesa e traduce la sciata in numeri leggibili: quante curve, quanta parte hai carvato davvero, quanto scivolano gli sci, quanta inclinazione tieni, che carico spingi e che raggio disegni. Ogni metrica ha una banda verde, una spiegazione terra terra e un consiglio. E l'export può finire al **Coach AI**, che ti dice cosa allenare.
 
 ![iOS](https://img.shields.io/badge/iOS-Expo_SDK_58-blue)
 ![Sensori](https://img.shields.io/badge/IMU_100_Hz_%2B_GPS-in_background-green)
@@ -11,32 +11,27 @@ curve registra accelerometro, giroscopio (100 Hz) e GPS durante la discesa e tra
 
 <table>
 <tr>
-<td align="center" width="25%">
+<td align="center" width="33%">
 <img src="docs/screenshots/app-record.png" width="200"><br>
 <b>1 · Registra</b><br>
 A schermo spento, in background: rate, buchi, batteria e GPS sotto controllo.
 </td>
-<td align="center" width="25%">
+<td align="center" width="33%">
 <img src="docs/screenshots/app-session.png" width="200"><br>
 <b>2 · Analisi</b><br>
 Carving, slip, edge, carico, raggio, durata: ogni metrica con la sua banda.
 </td>
-<td align="center" width="25%">
+<td align="center" width="33%">
 <img src="docs/screenshots/app-home.png" width="200"><br>
 <b>3 · Sessioni</b><br>
 Singole e unioni due gambe, con badge di qualità del segnale.
-</td>
-<td align="center" width="25%">
-<img src="docs/screenshots/coach.png" width="200"><br>
-<b>4 · Coach AI</b><br>
-L'export diventa diagnosi: tre priorità, esercizi e video verificati.
 </td>
 </tr>
 </table>
 
 > Schermate con dati demo, ricostruite sui componenti reali (sorgenti in `docs/screenshots/`).
-> Le metriche sono **sperimentali** e non validate sulla neve: servono ad allenarti, non a
-> decidere della sicurezza.
+> Metriche sperimentali, non validate sulla neve: servono ad allenarti, non a decidere della
+> sicurezza.
 
 ## Perché curve
 
@@ -45,9 +40,9 @@ L'export diventa diagnosi: tre priorità, esercizi e video verificati.
 - **Nessun backend.** Le sessioni restano sul telefono; esporti tu in JSON, CSV o NDJSON
   grezzo. Niente account, niente analytics.
 - **Numeri che si leggono.** Banda verde = intervallo consigliato, pallino ambra = fuori
-  zona, icona ⓘ = spiegazione in italiano semplice.
+  zona, icona ⓘ = spiegazione semplice.
 - **Sciata intera, anche a schermo spento.** GPS in background, pausa e ripresa, scrittura
-  incrementale che recupera la sessione se l'app si chiude.
+  incrementale: se l'app si chiude, la sessione si recupera.
 
 ## Cosa sa fare
 
@@ -56,18 +51,18 @@ L'export diventa diagnosi: tre priorità, esercizi e video verificati.
 - **Analizza la sciata.** Curve Sx/Dx, carving %, slip medio, edge max, carico di picco,
   raggio (con GPS), durata media, velocità; sotto, l'elenco curva per curva con `carve` o
   `skid`.
-- **Suggerisce.** Incrocia le metriche e propone un intervento concreto, con tono prudente.
+- **Suggerisce.** Incrocia le metriche e propone un intervento concreto, senza allarmismi.
 - **Due telefoni.** Una gamba per telefono, ruoli sinistra/destra: unisci le sessioni e leggi
   simmetria, curve abbinate, differenza di edge e rapporto di carico esterno/interno
   (~2,3:1 buon livello, ~4:1 agonistico).
 - **Esporta e importa.** JSON, CSV delle curve, NDJSON grezzo; import da altri dispositivi o
-  da sessioni vecchie.
+  sessioni vecchie.
 - **Non perde le sessioni.** Scrive su disco mentre registra: se l'app muore, si recupera.
 
 ## Cosa non fa
 
-- **Non è validato sulla neve.** Le soglie vengono da letteratura divulgativa e pratica
-  comune: sono indicazioni per allenarsi, non verità assolute.
+- **Non è validato sulla neve.** Soglie da letteratura divulgativa e pratica comune:
+  indicazioni per allenarsi, non verità assolute.
 - **Misura la gamba, non lo sci.** Edge e carico sono stime relative; senza calibrazione del
   montaggio dipendono da come hai messo il telefono, e l'edge apparente è ~10–25° in meno di
   quello dello sci.
@@ -78,23 +73,23 @@ L'export diventa diagnosi: tre priorità, esercizi e video verificati.
   rinnovo ogni 7 giorni (procedura senza Mac in `docs/ios-deploy.md`).
 - **Non sostituisce un maestro**, e lo dice anche il Coach.
 
-## Il Coach AI, come skill aperta
+## Il Coach AI: una skill, non una schermata
 
-Il pezzo che trasforma i numeri in allenamento vive in
-[`coach-sci`](.agents/skills/coach-sci/SKILL.md), una Agent Skill nello standard aperto
-`.agents/skills/`: la legge qualsiasi agente compatibile, OpenCode compreso, che la trova
-anche in `.opencode/skills/` grazie a un symlink.
+Dentro l'app non c'è nessuna chat: il coach è una **skill per agenti**, nello standard aperto
+`.agents/skills/coach-sci/`. La colleghi una volta all'agente che usi — OpenCode o qualsiasi
+altro compatibile — e da lì legge i tuoi export. Qui è già al suo posto: apri il
+progetto con un agente e la trova da sé (in OpenCode anche via symlink).
 
-Il Coach legge l'export (JSON, CSV, anche l'unione due gambe) e prima di tutto **verifica la
-qualità del dato**: rate sotto 80 Hz, buchi oltre il 5%, GPS assente, meno di cinque curve.
-Se i dati sono deboli lo dice, e non costruisce un piano sopra il nulla. Poi incrocia almeno
-due metriche, sceglie i difetti più probabili e restituisce **al massimo tre priorità**:
-ognuna con il numero che la giustifica, un esercizio dalla sua libreria (railroad tracks,
-thumper turns, garland, 1000 steps) e video cercati e verificati — mai link inventati. Con
-più sessioni guarda la tendenza, non solo l'ultima uscita.
+Collegata, il flusso è breve: esporti la sessione, alleghi il file e chiedi *"analizza questa
+sessione"*. Prima di tutto il coach **verifica la qualità del dato** — rate sotto 80 Hz, buchi
+oltre il 5%, GPS assente, meno di cinque curve — e se i dati sono deboli lo dice, invece di
+costruire un piano sopra il nulla. Poi incrocia almeno due metriche, sceglie i difetti più
+probabili e restituisce **al massimo tre priorità**: ognuna con il numero che la giustifica, un
+esercizio dalla sua libreria (railroad tracks, thumper turns, garland, 1000 steps) e video
+cercati e verificati, mai link inventati. Con più sessioni guarda la tendenza.
 
-Per usarla: copia la cartella nelle skills del tuo agente, esporta una sessione, allega il
-file e chiedi *"analizza questa sessione"*.
+Per collegarla a un altro agente basta copiarne la cartella nelle sue skills: è un file di
+istruzioni, niente API key e niente servizi.
 
 ## In dieci secondi
 
@@ -106,8 +101,8 @@ file e chiedi *"analizza questa sessione"*.
 ## Stato
 
 iOS, Expo SDK 58, React Native 0.88, TypeScript strict, Expo Router. Build di sviluppo e
-release su GitHub Actions (runner macOS); conti, firma e checklist per l'App Store in
-`docs/app-store.md`. Nessun dato lascia il dispositivo.
+release su GitHub Actions (macOS); conti, firma e checklist App Store in `docs/app-store.md`.
+Nessun dato lascia il dispositivo.
 
 ## Sviluppo
 
@@ -121,7 +116,7 @@ docker compose run --rm dev npx expo start --tunnel
 ```
 
 La development build va installata sull'iPhone (firma con `xcross`, Apple ID gratuito): Expo
-Go non basta, vedi `env.md` FASE 4. Le build iOS girano solo su GitHub Actions: profilo
+Go non basta (`env.md` FASE 4). Le build iOS girano solo su GitHub Actions: profilo
 `release` con bundle embedded, profilo `dev` con `expo-dev-client`, artifact
 `curve-unsigned-ipa-<profilo>` e IPA `release` in Releases.
 
@@ -129,8 +124,7 @@ Struttura: `src/app` route Expo Router, `src/engine` motore metriche in TypeScri
 `src/data` storage NDJSON e import/export, `src/sensors` wrapper expo-sensors, `config`
 soglie, `.agents/skills` skill per agenti.
 
-Gli screenshot si rigenerano dalle sorgenti HTML in `docs/screenshots/` (viewport 460×980,
-telefono 390×844):
+Gli screenshot si rigenerano dalle sorgenti HTML (viewport 460×980, telefono 390×844):
 
 ```bash
 python3 -m http.server 8901 --directory docs/screenshots &
