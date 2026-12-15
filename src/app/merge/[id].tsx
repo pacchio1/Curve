@@ -181,7 +181,7 @@ export default function MergeScreen() {
       [
         { text: 'Annulla', style: 'cancel' },
         {
-          text: 'Salva unione',
+          text: 'Unisci e salva',
           onPress: () => {
             const finite = (value: number) => (Number.isFinite(value) ? value : null);
             const leftMeta = effectiveSide === 'left' ? current : selected;
@@ -237,9 +237,15 @@ export default function MergeScreen() {
               return;
             }
             // Resta solo l'unione: via la copia della singola gamba da questo
-            // telefono. Se la cancellazione fallisce resta comunque l'unione
-            // salvata; la singola si puo' eliminare a mano dalla sua schermata.
-            deleteSession(selected.id);
+            // telefono. Se la cancellazione fallisce l'unione e' comunque
+            // salvata: avvisiamo, la singola si puo' eliminare a mano.
+            if (!deleteSession(selected.id)) {
+              Alert.alert(
+                'Unione salvata',
+                'Non sono riuscito a rimuovere la singola gamba: eliminala a mano dalla sua schermata.'
+              );
+              return;
+            }
             router.back();
           },
         },
@@ -465,6 +471,13 @@ export default function MergeScreen() {
                 </ThemedText>
               ))}
 
+              <PrimaryButton
+                label="Unisci e salva"
+                accessibilityLabel="Unisci le due gambe, salva l'unione come unica sessione e rimuovi la singola gamba"
+                onPress={saveMerge}
+              />
+              <PrimaryButton label="Esporta unione (JSON)" variant="secondary" onPress={share} />
+
               {result.matches.length > 0 && (
                 <>
                   <ThemedText type="smallBold">Curve abbinate</ThemedText>
@@ -504,8 +517,10 @@ export default function MergeScreen() {
                 </>
               )}
 
-              <PrimaryButton label="Salva unione nella sessione" onPress={saveMerge} />
-              <PrimaryButton label="Esporta unione (JSON)" variant="secondary" onPress={share} />
+              <ThemedText type="small" themeColor="textSecondary">
+                “Unisci e salva” trasforma questa sessione nell’unione Sx + Dx e rimuove
+                la singola gamba da questo telefono.
+              </ThemedText>
             </>
           )}
         </ScrollView>

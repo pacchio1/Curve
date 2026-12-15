@@ -1,8 +1,10 @@
 import { sessionSummaryFromExport } from '../export-schema';
 import type { CurveExport } from '../export-schema';
 import {
+  exportFileBaseName,
   isMergedSession,
   mergedSessionTitle,
+  sanitizeFileBaseName,
   sessionDisplayTitle,
 } from '../session-display';
 import { turnStats } from '../serialize';
@@ -121,6 +123,18 @@ describe('titoli sessione', () => {
     expect(sessionDisplayTitle(custom)).toBe('Pista rossa — mattina');
     const customMerged: SessionMeta = { ...custom, kind: 'merged' };
     expect(sessionDisplayTitle(customMerged)).toBe('Pista rossa — mattina');
+  });
+
+  it('nome file export dal titolo della sessione', () => {
+    expect(sanitizeFileBaseName('Gamba destra · 15/12 20:50')).toBe('Gamba-destra-15-12-20-50');
+    const named: SessionMeta = {
+      ...base,
+      title: 'Gamba destra · 15/12 20:50',
+      device: { model: null, osVersion: null, role: 'right' },
+    };
+    expect(exportFileBaseName(named)).toBe('Gamba-destra-15-12-20-50');
+    // Accenti e punteggiatura non rompono il nome file.
+    expect(sanitizeFileBaseName('Pista rossa — metà mattina!')).toBe('Pista-rossa-meta-mattina');
   });
 
   it('singola con ruolo: titolo con gamba e data', () => {

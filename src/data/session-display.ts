@@ -39,6 +39,24 @@ export function sessionDisplayTitle(meta: SessionMeta): string {
 }
 
 /**
+ * Nome file per gli export dal titolo della sessione:
+ * "Gamba destra · 15/12 20:50" -> "Gamba-destra-15-12-20-50".
+ */
+export function sanitizeFileBaseName(title: string): string {
+  const cleaned = title
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-+|-+$/g, '');
+  return cleaned.length > 0 ? cleaned : 'sessione';
+}
+
+/** Base del nome file export (JSON/CSV) dal titolo visualizzato. */
+export function exportFileBaseName(meta: SessionMeta): string {
+  return sanitizeFileBaseName(sessionDisplayTitle(meta));
+}
+
+/**
  * Riga-secondaria sintetica per la home: per l'unione dice subito quante
  * curve sono abbinate e se il confronto e' parziale.
  */

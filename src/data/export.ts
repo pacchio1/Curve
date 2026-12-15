@@ -13,6 +13,11 @@ import type { MergeResult } from '@/engine/merge';
 
 import type { StoredAnalysis } from './analyze-session';
 import {
+  exportFileBaseName,
+  mergedSessionTitle,
+  sanitizeFileBaseName,
+} from './session-display';
+import {
   EXPORT_SCHEMA_VERSION as SCHEMA_VERSION,
   type CurveExport,
 } from './export-schema';
@@ -212,7 +217,7 @@ export function shareSessionJson(
     analysis && analysis.sampleCount > 0
       ? buildSessionExport(meta, analysis)
       : buildStoredExport(meta);
-  const file = writeExportFile(`curve-${meta.id}.json`, JSON.stringify(data, null, 2));
+  const file = writeExportFile(`${exportFileBaseName(meta)}.json`, JSON.stringify(data, null, 2));
   return shareLocalFile(file, 'application/json', 'Esporta sessione JSON');
 }
 
@@ -223,7 +228,7 @@ export function shareTurnsCsv(
   const turns =
     analysis && analysis.sampleCount > 0 ? turnsToSessionTurns(analysis) : meta.turns;
   const file = writeExportFile(
-    `curve-${meta.id}-curve.csv`,
+    `${exportFileBaseName(meta)}-curve.csv`,
     buildTurnsCsvFromTurns(meta, turns)
   );
   return shareLocalFile(file, 'text/csv', 'Esporta curve CSV');
@@ -302,8 +307,10 @@ export function buildMergedLegsExport({ left, right, result }: MergedLegsInput) 
 }
 
 export function shareMergedLegs(input: MergedLegsInput): Promise<boolean> {
+  const earliestStartedAt =
+    input.left.startedAt <= input.right.startedAt ? input.left.startedAt : input.right.startedAt;
   const file = writeExportFile(
-    `curve-unione-${input.left.id}-${input.right.id}.json`,
+    `${sanitizeFileBaseName(mergedSessionTitle(earliestStartedAt))}.json`,
     JSON.stringify(buildMergedLegsExport(input), null, 2)
   );
   return shareLocalFile(file, 'application/json', 'Esporta unione gambe');
