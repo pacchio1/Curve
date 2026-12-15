@@ -1,5 +1,5 @@
 ---
-name: Coach sci
+name: coach-sci
 description: Analizza i dati di una sessione curve (JSON/CSV, anche unione due gambe) e fa da coach di sci - diagnosi dalle metriche, esercizi mirati e ricerca di video. Use when the user shares a curve session export or asks for ski coaching from session data.
 ---
 

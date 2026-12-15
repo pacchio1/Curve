@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; background: linear-gradient(160deg, #dbe7f5, #eef3fa);
+    display: flex; align-items: center; justify-content: center; padding: 28px 0;
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: #000; }
+  .phone { width: 390px; height: 844px; background: #111; border-radius: 56px; padding: 11px; flex: none;
+    box-shadow: 0 24px 60px rgba(16,42,82,.35); }
+  .screen { background: #fff; border-radius: 45px; height: 100%; overflow: hidden; position: relative;
+    display: flex; flex-direction: column; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%);
+    width: 112px; height: 30px; background: #111; border-radius: 20px; z-index: 5; }
+  .statusbar { height: 46px; flex: none; display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 30px 4px; font-size: 15px; font-weight: 600; }
+  .sicons { display: flex; align-items: flex-end; gap: 5px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; }
+  .bars i { width: 3px; background: #000; border-radius: 1px; display: block; }
+  .batt { width: 25px; height: 12px; border: 1.5px solid #000; border-radius: 3.5px; position: relative; opacity: .85; }
+  .batt::before { content: ""; position: absolute; inset: 2px; right: 6px; background: #000; border-radius: 1px; }
+  .batt::after { content: ""; position: absolute; right: -5px; top: 2.5px; width: 2px; height: 5px; background: #000; border-radius: 1px; }
+  .content { flex: 1; padding: 8px 24px 0; overflow: hidden; }
+  .sec { color: #60646C; } .tint { color: #1668D8; }
+  .back { font-size: 13px; }
+  .ttl { font-size: 23px; font-weight: 700; margin-top: 10px; letter-spacing: -.3px; }
+  .sub { font-size: 13px; color: #60646C; margin-top: 3px; }
+  .ren { font-size: 13px; margin-top: 5px; }
+  .card { background: #F0F0F3; border-radius: 16px; padding: 11px 16px; margin-top: 10px; }
+  .hero { display: flex; justify-content: space-between; }
+  .big { font-size: 34px; font-weight: 700; letter-spacing: -1px; line-height: 1.05; }
+  .hero .cap { font-size: 13px; color: #60646C; margin-top: 2px; }
+  .hrows { margin-top: 7px; display: flex; flex-direction: column; gap: 3px; }
+  .hrow { display: flex; justify-content: space-between; font-size: 13px; }
+  .hrow .l { color: #60646C; }
+  .ct { font-size: 15px; font-weight: 700; }
+  .csub { font-size: 13px; color: #60646C; margin: 3px 0 9px; }
+  .metric { margin-bottom: 7px; }
+  .metric:last-child { margin-bottom: 2px; }
+  .mrow { display: flex; justify-content: space-between; align-items: baseline; }
+  .mlabel { font-size: 13px; color: #60646C; display: flex; align-items: center; gap: 5px; }
+  .info { width: 13px; height: 13px; border: 1.4px solid #60646C; border-radius: 50%; color: #60646C;
+    font-size: 9px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-style: italic; }
+  .mval { font-size: 13px; font-weight: 700; }
+  .track { height: 6px; border-radius: 3px; background: #E0E1E6; position: relative; margin: 5px 0 4px; }
+  .band { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: #34C759; opacity: .55; }
+  .marker { position: absolute; top: -3px; width: 12px; height: 12px; border-radius: 50%;
+    border: 2px solid #fff; margin-left: -6px; box-shadow: 0 0 0 .5px rgba(0,0,0,.08); }
+  .mnote { display: flex; justify-content: space-between; gap: 10px; font-size: 11px; line-height: 1.3; color: #60646C; }
+  .verdict { font-weight: 700; flex: none; }
+  .tip { display: flex; gap: 9px; margin-top: 10px; }
+  .tipdot { width: 8px; height: 8px; border-radius: 50%; background: #60646C; margin-top: 5px; flex: none; }
+  .tiptext { font-size: 13px; color: #60646C; line-height: 1.4; }
+  .fade { position: absolute; left: 0; right: 0; bottom: 0; height: 36px;
+    background: linear-gradient(transparent, #fff 78%); }
+  .homebar { width: 134px; height: 5px; background: #000; border-radius: 3px; margin: 8px auto 2px; flex: none; }
+</style>
+</head>
+<body>
+<div class="phone"><div class="screen">
+  <div class="island"></div>
+  <div class="statusbar"><span>9:41</span>
+    <span class="sicons">
+      <span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>
+      <span class="batt"></span>
+    </span>
+  </div>
+  <div class="content">
+    <div class="back tint">Indietro</div>
+    <div class="ttl">Gamba sinistra &middot; 14/12 09:12</div>
+    <div class="sub">14/12 09:12 &middot; iPhone &middot; gamba sinistra</div>
+    <div class="ren tint">&#9998; Rinomina</div>
+
+    <div class="card">
+      <div class="hero">
+        <div><div class="big">42</div><div class="cap">curve (21 Sx / 21 Dx)</div></div>
+        <div><div class="big">74 %</div><div class="cap">carving</div></div>
+      </div>
+      <div class="hrows">
+        <div class="hrow"><span class="l">Durata</span><span>08:42</span></div>
+        <div class="hrow"><span class="l">Velocit&agrave; in movimento</span><span>32 km/h</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ct">Dati della sciata</div>
+      <div class="csub">Banda verde = intervallo consigliato. Tocca una voce per la spiegazione.</div>
+
+      <div class="metric">
+        <div class="mrow"><span class="mlabel">Carving <span class="info">i</span></span><span class="mval tint">74 %</span></div>
+        <div class="track"><span class="band" style="left:60%;width:40%"></span><span class="marker" style="left:74%;background:#34C759"></span></div>
+        <div class="mnote"><span>quota di curve tagliate con lo spigolo</span><span class="verdict" style="color:#34C759">nella zona consigliata</span></div>
+      </div>
+      <div class="metric">
+        <div class="mrow"><span class="mlabel">Slip medio <span class="info">i</span></span><span class="mval" style="color:#B45309">6 &deg;</span></div>
+        <div class="track"><span class="band" style="left:0%;width:16.7%"></span><span class="marker" style="left:20%;background:#B45309"></span></div>
+        <div class="mnote"><span>sotto 5&deg; curva pulita, 10&ndash;30 gli sci scivolano</span><span class="verdict" style="color:#B45309">sopra la zona consigliata</span></div>
+      </div>
+      <div class="metric">
+        <div class="mrow"><span class="mlabel">Carico picco <span class="info">i</span></span><span class="mval tint">1.84 g</span></div>
+        <div class="track"><span class="band" style="left:27.5%;width:35%"></span><span class="marker" style="left:46%;background:#34C759"></span></div>
+        <div class="mnote"><span>1.1&ndash;1.5 ricreativo, 2.5&ndash;3.5 GS &middot; stima sul telefono</span><span class="verdict" style="color:#34C759">nella zona consigliata</span></div>
+      </div>
+      <div class="metric">
+        <div class="mrow"><span class="mlabel">Edge max <span class="info">i</span></span><span class="mval tint">47 &deg;</span></div>
+        <div class="track"><span class="band" style="left:33.3%;width:33.3%"></span><span class="marker" style="left:52.2%;background:#34C759"></span></div>
+        <div class="mnote"><span>apparente sul femore: ~10&ndash;25&deg; in meno dello sci</span><span class="verdict" style="color:#34C759">nella zona consigliata</span></div>
+      </div>
+      <div class="metric">
+        <div class="mrow"><span class="mlabel">Raggio medio <span class="info">i</span></span><span class="mval tint">14.2 m</span></div>
+        <div class="track"><span class="band" style="left:17.8%;width:37.8%"></span><span class="marker" style="left:31.6%;background:#34C759"></span></div>
+        <div class="mnote"><span>8&ndash;12 corto, 15&ndash;25 medio, 25&ndash;45 GS</span><span class="verdict" style="color:#34C759">nella zona consigliata</span></div>
+      </div>
+      <div class="metric">
+        <div class="mrow"><span class="mlabel">Durata media curva <span class="info">i</span></span><span class="mval tint">2.3 s</span></div>
+        <div class="track"><span class="band" style="left:24%;width:46%"></span><span class="marker" style="left:46%;background:#34C759"></span></div>
+        <div class="mnote"><span>1.2&ndash;2 corto, 2&ndash;3.5 medio, 3.5&ndash;5 lungo</span><span class="verdict" style="color:#34C759">nella zona consigliata</span></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="ct">Suggerimenti</div>
+      <div class="tip"><span class="tipdot"></span><span class="tiptext">Slip medio (6&deg;): una parte della curva scivola ancora di lato. Prova a mantenere la pressione costante sullo spigolo.</span></div>
+    </div>
+  </div>
+  <div class="fade"></div>
+  <div class="homebar"></div>
+</div></div>
+</body>
+</html>

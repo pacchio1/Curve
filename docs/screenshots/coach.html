@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { min-height: 100vh; background: linear-gradient(160deg, #dbe7f5, #eef3fa);
+    display: flex; align-items: center; justify-content: center; padding: 28px 0;
+    font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; color: #000; }
+  .phone { width: 390px; height: 844px; background: #111; border-radius: 56px; padding: 11px; flex: none;
+    box-shadow: 0 24px 60px rgba(16,42,82,.35); }
+  .screen { background: #fff; border-radius: 45px; height: 100%; overflow: hidden; position: relative;
+    display: flex; flex-direction: column; }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%);
+    width: 112px; height: 30px; background: #111; border-radius: 20px; z-index: 5; }
+  .statusbar { height: 52px; flex: none; display: flex; justify-content: space-between; align-items: flex-end;
+    padding: 0 30px 4px; font-size: 15px; font-weight: 600; }
+  .sicons { display: flex; align-items: flex-end; gap: 5px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; }
+  .bars i { width: 3px; background: #000; border-radius: 1px; display: block; }
+  .batt { width: 25px; height: 12px; border: 1.5px solid #000; border-radius: 3.5px; position: relative; opacity: .85; }
+  .batt::before { content: ""; position: absolute; inset: 2px; right: 6px; background: #000; border-radius: 1px; }
+  .batt::after { content: ""; position: absolute; right: -5px; top: 2.5px; width: 2px; height: 5px; background: #000; border-radius: 1px; }
+  .head { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 18px 12px;
+    border-bottom: 1px solid #ECECF0; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: #1668D8; color: #fff;
+    display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 700; flex: none; }
+  .head .n { font-size: 16px; font-weight: 700; }
+  .head .s { font-size: 12px; color: #60646C; margin-top: 1px; }
+  .more { margin-left: auto; color: #60646C; font-weight: 700; font-size: 18px; }
+  .chat { flex: 1; padding: 16px 16px 8px; display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+  .daychip { align-self: center; background: #F0F0F3; color: #60646C; font-size: 12px; font-weight: 600;
+    padding: 4px 12px; border-radius: 14px; margin-bottom: 6px; }
+  .urow { align-self: flex-end; max-width: 80%; }
+  .ububble { background: #1668D8; color: #fff; border-radius: 20px 20px 6px 20px; padding: 11px 14px;
+    font-size: 14px; line-height: 1.4; }
+  .filechip { margin-top: 9px; background: rgba(255,255,255,.16); border-radius: 12px; padding: 9px 11px;
+    display: flex; align-items: center; gap: 9px; }
+  .fdoc { width: 30px; height: 34px; background: #fff; border-radius: 4px; color: #1668D8; flex: none;
+    display: flex; align-items: center; justify-content: center; font-size: 8.5px; font-weight: 800; }
+  .fname { font-size: 12.5px; font-weight: 600; }
+  .fmeta { font-size: 11px; opacity: .8; margin-top: 1px; }
+  .arow { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+  .aavatar { width: 28px; height: 28px; border-radius: 50%; background: #1668D8; color: #fff; flex: none;
+    display: flex; align-items: center; justify-content: center; font-size: 10.5px; font-weight: 700; margin-top: 2px; }
+  .abubble { background: #F0F0F3; border-radius: 6px 20px 20px 20px; padding: 12px 14px; font-size: 13px;
+    line-height: 1.42; max-width: 300px; }
+  .abubble p { margin-bottom: 10px; } .abubble p:last-child { margin-bottom: 0; }
+  .actions { display: flex; gap: 8px; margin: 4px 0 0 36px; }
+  .chip { border: 1.3px solid #1668D8; color: #1668D8; font-size: 12.5px; font-weight: 600;
+    padding: 7px 13px; border-radius: 999px; }
+  .inputbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 10px 16px 6px; }
+  .field { flex: 1; border: 1.5px solid #E0E1E6; border-radius: 999px; padding: 11px 16px; font-size: 14px; color: #60646C; }
+  .send { width: 38px; height: 38px; border-radius: 50%; background: #1668D8; color: #fff; flex: none;
+    display: flex; align-items: center; justify-content: center; font-size: 18px; font-weight: 700; }
+  .homebar { width: 134px; height: 5px; background: #000; border-radius: 3px; margin: 8px auto 2px; flex: none; }
+</style>
+</head>
+<body>
+<div class="phone"><div class="screen">
+  <div class="island"></div>
+  <div class="statusbar"><span>9:41</span>
+    <span class="sicons">
+      <span class="bars"><i style="height:4px"></i><i style="height:6px"></i><i style="height:8px"></i><i style="height:10px"></i></span>
+      <span class="batt"></span>
+    </span>
+  </div>
+  <div class="head">
+    <span class="avatar">CS</span>
+    <span><div class="n">Coach sci</div><div class="s">agente AI &middot; skill .agents/skills/coach-sci</div></span>
+    <span class="more">&hellip;</span>
+  </div>
+  <div class="chat">
+    <div class="daychip">Oggi</div>
+    <div class="urow"><div class="ububble">Ecco la sessione di oggi, esportata da curve:
+      <div class="filechip"><span class="fdoc">JSON</span>
+        <span><div class="fname">Gamba-sinistra-<wbr>14-12-<wbr>09-12.json</div><div class="fmeta">JSON &middot; 48 KB</div></span>
+      </div></div></div>
+    <div class="arow"><span class="aavatar">CS</span>
+      <div class="abubble">
+        <p><b>Sessione:</b> 14 dic &middot; 42 curve &middot; carving 74% &middot; slip 6&deg; &middot; edge 47&deg; &middot; carico 1,84 g<br>
+        <b>Qualit&agrave; dato:</b> buona (98 Hz, buchi 0,8%, GPS ok)</p>
+        <p><b>Cosa va bene:</b> carico pieno (1,84 g) e inclinazione onesta (edge 47&deg;).</p>
+        <p><b>Priorit&agrave;:</b><br>
+        1. <b>Presa di spigolo tardiva</b> &mdash; slip 6&deg;: all&rsquo;ingresso lo sci scivola ancora di lato. &rarr; esercizio: traversoni &ldquo;railroad tracks&rdquo; &rarr; video: cerca &ldquo;railroad tracks ski drill carving&rdquo;<br>
+        2. <b>Lato sinistro pi&ugrave; corto</b> &mdash; curve Sx 1,9 s vs Dx 2,7 s. &rarr; stesso esercizio ripetuto solo a sinistra, stesso numero di curve per lato.</p>
+        <p><b>Piano prossima uscita:</b> due traversoni puliti per lato, poi ripeti la discesa e confrontiamo lo slip.</p>
+      </div></div>
+    <div class="actions"><span class="chip">Cerca i video</span><span class="chip">Confronta con ieri</span></div>
+  </div>
+  <div class="inputbar"><span class="field">Chiedi al coach&hellip;</span><span class="send">&uarr;</span></div>
+  <div class="homebar"></div>
+</div></div>
+</body>
+</html>
