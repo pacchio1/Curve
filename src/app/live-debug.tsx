@@ -108,20 +108,25 @@ export default function LiveDebugScreen() {
       if (!hasDataRef.current) {
         return;
       }
+      // Specchio da schermo verso l'utente: chi tiene il telefono davanti a
+      // se' e lo ruota verso la propria sinistra compie una rotazione oraria
+      // vista dall'alto, cioe' una "destra" per il motore (che ragiona come
+      // lo sciatore, inerente al mondo). In tasca il segno del motore resta
+      // quello giusto; qui la freccia segue la prospettiva di chi guarda.
       setSnap({
-        arrow: t.state === 'left' ? '←' : t.state === 'right' ? '→' : '—',
+        arrow: t.state === 'right' ? '←' : t.state === 'left' ? '→' : '—',
         stateLabel:
-          t.state === 'left'
-            ? 'SX — curva a sinistra'
-            : t.state === 'right'
-              ? 'DX — curva a destra'
+          t.state === 'right'
+            ? 'SX — verso la tua sinistra'
+            : t.state === 'left'
+              ? 'DX — verso la tua destra'
               : 'dritto / fermo',
-        yawDegS: t.yawRateDegS,
+        yawDegS: -t.yawRateDegS,
         edgeDeg: edgeRef.current,
         verticalG: verticalRef.current,
         accel: accelRef.current,
-        leftTurns: t.leftTurns,
-        rightTurns: t.rightTurns,
+        leftTurns: t.rightTurns,
+        rightTurns: t.leftTurns,
         currentAngleDeg: t.currentAngleDeg,
         currentDurationS: t.currentDurationS,
       });
@@ -157,7 +162,9 @@ export default function LiveDebugScreen() {
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             Muovi il telefono come in curva: la freccia segue la stessa logica del motore.
-            Entra sopra ~20°/s di rotazione, esce sotto ~7°/s.
+            Entra sopra ~20°/s di rotazione, esce sotto ~7°/s. Con lo schermo verso di te
+            sinistra/destra sono specchiate rispetto al motore: in tasca, girando a
+            sinistra, la direzione ruota in senso antiorario dall’alto.
           </ThemedText>
         </View>
 
@@ -178,7 +185,7 @@ export default function LiveDebugScreen() {
             </ThemedText>
             <ThemedText type="small" themeColor="textSecondary" style={styles.centered}>
               rotazione {snap.yawDegS >= 0 ? '+' : ''}
-              {snap.yawDegS.toFixed(0)}°/s (positivo = sinistra)
+              {snap.yawDegS.toFixed(0)}°/s (positivo = verso la tua sinistra, schermo verso di te)
             </ThemedText>
           </ThemedView>
 

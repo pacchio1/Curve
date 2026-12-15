@@ -72,6 +72,10 @@ const styles = StyleSheet.create({
     minHeight: 48,
     paddingHorizontal: 8,
     paddingVertical: 8,
+    // Nella griglia 2x2 la cella si allunga alla riga piu' alta: il pulsante
+    // deve riempirla, altrimenti le due celle hanno altezze diverse.
+    flex: 1,
+    justifyContent: 'center',
   },
   labelCompact: {
     fontSize: 15,
