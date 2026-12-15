@@ -508,7 +508,8 @@ export default function SessionScreen() {
               <View style={styles.actionRow}>
                 <View style={styles.actionCell}>
                   <PrimaryButton
-                    label={importing ? 'Importo…' : 'Importa altra gamba'}
+                    label={importing ? 'Importo…' : 'Importa gamba'}
+                    accessibilityLabel="Importa altra gamba"
                     variant="secondary"
                     compact
                     disabled={importing}

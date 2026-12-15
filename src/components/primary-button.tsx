@@ -79,6 +79,8 @@ const styles = StyleSheet.create({
   labelCompact: {
     fontSize: 15,
     lineHeight: 19,
+    // Il testo deve poter andare a capo nella cella, mai essere troncato.
+    flexShrink: 1,
   },
   pressed: {
     opacity: 0.75,
