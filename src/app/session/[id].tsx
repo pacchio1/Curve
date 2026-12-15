@@ -15,6 +15,7 @@ import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-sessio
 import { shareRawSession, shareSessionJson, shareTurnsCsv } from '@/data/export';
 import { importSessionFromPicker } from '@/data/import/quick';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
+import { isMergedSession, sessionDisplayTitle } from '@/data/session-display';
 import { turnStats } from '@/data/serialize';
 import { readGpsPoints } from '@/data/raw';
 import { deleteSession, getSession } from '@/data/session-store';
@@ -64,7 +65,12 @@ function metricsFromMeta(meta: SessionMeta): ViewMetrics {
   const rateHz = summary?.rateHz ?? 0;
   const gapPct = summary?.gapPct ?? 0;
   return {
-    speedKmh: NaN,
+    // Velocita' salvata dall'export originale (sessioni importate): senza,
+    // qui sarebbe sempre "n/d" anche con GPS. Null/assente = NaN.
+    speedKmh:
+      typeof summary?.speedMeanKmh === 'number' && Number.isFinite(summary.speedMeanKmh)
+        ? summary.speedMeanKmh
+        : NaN,
     turnDurationS: meanOf(
       meta.turns.map((turn) => turn.durationS ?? NaN)
     ),
@@ -110,6 +116,7 @@ interface TurnRow {
   durationS: number | null;
   edgeAngleMaxDeg: number | null;
   slipApexDeg: number | null;
+  radiusM: number | null;
   loadApexG: number | null;
   loadMaxG: number | null;
   carving: boolean;
@@ -121,6 +128,7 @@ function turnsFromAnalysis(analysis: StoredAnalysis): TurnRow[] {
     durationS: turn.durationS,
     edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
     slipApexDeg: turn.slipApexDeg,
+    radiusM: turn.radiusM,
     loadApexG: turn.loadApexG,
     loadMaxG: turn.loadMaxG,
     carving: turn.carving,
@@ -133,10 +141,23 @@ function turnsFromMeta(turns: SessionTurn[]): TurnRow[] {
     durationS: turn.durationS,
     edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
     slipApexDeg: turn.slipApexDeg,
+    radiusM: turn.radiusM,
     loadApexG: turn.loadApexG,
     loadMaxG: turn.loadMaxG,
     carving: turn.carving,
   }));
+}
+
+/** Valore o "n/d" esplicito: un trattino da solo non dice perche' manca. */
+function fmtNd(value: number | null | undefined, digits = 0, unit = ''): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) {
+    return 'n/d';
+  }
+  return formatMetric(value, digits, unit);
+}
+
+function sideArrow(side: 'left' | 'right'): string {
+  return side === 'left' ? '←' : '→';
 }
 
 export default function SessionScreen() {
@@ -312,13 +333,15 @@ export default function SessionScreen() {
             </ThemedText>
           </Pressable>
           <ThemedText type="subtitle" style={styles.title}>
-            Sessione
+            {meta ? sessionDisplayTitle(meta) : 'Sessione'}
           </ThemedText>
           <ThemedText type="small" themeColor="textSecondary">
             {meta
-              ? `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}${
-                  roleLabel(meta.device.role) ? ` · ${roleLabel(meta.device.role)}` : ''
-                }`
+              ? isMergedSession(meta)
+                ? `Unione salvata di due gambe · ${meta.device.model ?? 'iPhone'}${roleLabel(meta.device.role) ? ` (${roleLabel(meta.device.role)} su questo telefono)` : ''}`
+                : `${formatDateTime(meta.startedAt)} · ${meta.device.model ?? 'iPhone'}${
+                    roleLabel(meta.device.role) ? ` · ${roleLabel(meta.device.role)}` : ''
+                  }`
               : '—'}
           </ThemedText>
         </View>
@@ -337,6 +360,177 @@ export default function SessionScreen() {
 
         {metrics && (
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
+            {meta?.merge && (
+              <ThemedView type="backgroundElement" style={[styles.card, styles.mergedBanner]}>
+                <View style={styles.mergeHeader}>
+                  <ThemedText type="smallBold">✓ Unione gambe Sx + Dx</ThemedText>
+                  <ThemedText
+                    type="small"
+                    style={{
+                      color: meta.merge.quality === 'high' ? '#34C759' : theme.warning,
+                    }}>
+                    qualità {meta.merge.quality === 'high' ? 'buona' : 'bassa'}
+                  </ThemedText>
+                </View>
+                <ThemedText type="small" themeColor="textSecondary">
+                  Questa è la sessione unita delle due gambe. La singola gamba registrata
+                  sull&apos;altro telefono non compare più in elenco.
+                </ThemedText>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Curve abbinate
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {fmtNd(meta.merge.matchRatePct, 0, '%')} ({meta.merge.matchedTurns}
+                    {meta.merge.leftTurnCount != null && meta.merge.rightTurnCount != null
+                      ? ` su Sx ${meta.merge.leftTurnCount} / Dx ${meta.merge.rightTurnCount}`
+                      : ''}
+                    )
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Direzione concorde
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {fmtNd(meta.merge.sideAgreementPct, 0, '%')}
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Differenza edge
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {fmtNd(meta.merge.edgeDiffMeanDeg, 1, '°')} medi ·{' '}
+                    {fmtNd(meta.merge.edgeDiffMaxDeg, 1, '°')} max
+                  </ThemedText>
+                </View>
+                <View style={styles.mergeRow}>
+                  <ThemedText type="small" themeColor="textSecondary">
+                    Carico esterno/interno
+                  </ThemedText>
+                  <ThemedText type="small">
+                    {Number.isFinite(meta.merge.loadRatioMean ?? NaN)
+                      ? `${(meta.merge.loadRatioMean as number).toFixed(1)}:1`
+                      : 'n/d'}
+                  </ThemedText>
+                </View>
+                {(meta.merge.leftCoverageS != null || meta.merge.rightCoverageS != null) && (
+                  <View style={styles.mergeRow}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Copertura Sx / Dx
+                    </ThemedText>
+                    <ThemedText type="small">
+                      {formatDuration(meta.merge.leftCoverageS ?? 0)} /{' '}
+                      {formatDuration(meta.merge.rightCoverageS ?? 0)}
+                      {meta.merge.overlapS != null
+                        ? ` · sovrapposizione ${formatDuration(meta.merge.overlapS)}`
+                        : ''}
+                    </ThemedText>
+                  </View>
+                )}
+                {((meta.merge.unmatchedLeftCount ?? 0) > 0 ||
+                  (meta.merge.unmatchedRightCount ?? 0) > 0) && (
+                  <View style={styles.mergeRow}>
+                    <ThemedText type="small" themeColor="textSecondary">
+                      Non abbinate
+                    </ThemedText>
+                    <ThemedText type="small">
+                      {meta.merge.unmatchedLeftCount ?? 0} solo Sx ·{' '}
+                      {meta.merge.unmatchedRightCount ?? 0} solo Dx
+                    </ThemedText>
+                  </View>
+                )}
+                {meta.merge.matches && meta.merge.matches.length > 0 && (
+                  <>
+                    <ThemedText type="smallBold">Curve abbinate Sx + Dx</ThemedText>
+                    {meta.merge.matches.map((match, index) => (
+                      <ThemedText key={index} type="small" themeColor="textSecondary">
+                        #{index + 1} {sideArrow(match.side)} {sideLabel(match.side)} ·{' '}
+                        {fmtNd(match.apexS, 1, 's')} — edge Sx {fmtNd(match.edgeLeftDeg, 0, '°')} /
+                        Dx {fmtNd(match.edgeRightDeg, 0, '°')} · carico Sx{' '}
+                        {fmtNd(match.loadLeftG, 1, 'g')} / Dx {fmtNd(match.loadRightG, 1, 'g')}
+                      </ThemedText>
+                    ))}
+                  </>
+                )}
+                {meta.merge.unmatched && meta.merge.unmatched.length > 0 && (
+                  <>
+                    <ThemedText type="smallBold">Solo in una gamba (non abbinate)</ThemedText>
+                    {meta.merge.unmatched.map((turn, index) => (
+                      <ThemedText key={index} type="small" themeColor="textSecondary">
+                        solo {turn.leg === 'left' ? 'Sx' : 'Dx'} · {sideArrow(turn.side)}{' '}
+                        {sideLabel(turn.side)} · {fmtNd(turn.apexS, 1, 's')} — edge{' '}
+                        {fmtNd(turn.edgeAngleMaxDeg, 0, '°')} · carico{' '}
+                        {fmtNd(turn.loadApexG, 1, 'g')}
+                      </ThemedText>
+                    ))}
+                  </>
+                )}
+                {meta.merge.warnings.map((warning, index) => (
+                  <ThemedText key={index} type="small" themeColor="warning">
+                    {warning}
+                  </ThemedText>
+                ))}
+              </ThemedView>
+            )}
+
+            <View style={styles.actionGrid}>
+              <View style={styles.actionRow}>
+                <View style={styles.actionCell}>
+                  <PrimaryButton
+                    label={importing ? 'Importo…' : 'Importa altra gamba'}
+                    variant="secondary"
+                    compact
+                    disabled={importing}
+                    onPress={importOtherLeg}
+                  />
+                </View>
+                <View style={styles.actionCell}>
+                  <PrimaryButton
+                    label={meta?.merge ? 'Aggiorna unione' : 'Unisci gambe'}
+                    compact
+                    onPress={() => router.push(`/merge/${id}`)}
+                  />
+                </View>
+              </View>
+              <View style={styles.actionRow}>
+                <View style={styles.actionCell}>
+                  <PrimaryButton
+                    label="Esporta JSON"
+                    variant="secondary"
+                    compact
+                    onPress={() => share('json')}
+                  />
+                </View>
+                <View style={styles.actionCell}>
+                  <PrimaryButton
+                    label="Esporta CSV"
+                    variant="secondary"
+                    compact
+                    onPress={() => share('csv')}
+                  />
+                </View>
+              </View>
+              <PrimaryButton
+                label="Elimina sessione"
+                variant="danger"
+                compact
+                onPress={handleDelete}
+              />
+              {hasRaw && (
+                <Pressable
+                  onPress={() => share('raw')}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  style={styles.rawLink}>
+                  <ThemedText type="small" themeColor="tint">
+                    Esporta anche i dati grezzi (NDJSON) ↓
+                  </ThemedText>
+                </Pressable>
+              )}
+            </View>
+
             <ThemedView type="backgroundElement" style={styles.card}>
               <View style={styles.heroRow}>
                 <View>
@@ -349,7 +543,7 @@ export default function SessionScreen() {
                 </View>
                 <View>
                   <ThemedText type="title" style={styles.bigNumber}>
-                    {formatMetric(metrics.carvingPercent, 0, '%')}
+                    {fmtNd(metrics.carvingPercent, 0, '%')}
                   </ThemedText>
                   <ThemedText type="small" themeColor="textSecondary">
                     carving
@@ -359,8 +553,33 @@ export default function SessionScreen() {
 
               <View style={styles.rows}>
                 <Row label="Durata" value={formatDuration(metrics.durationS)} />
-                <Row label="Vibrazione" value={formatMetric(metrics.vibrationMeanG2, 4, 'g²')} />
+                {Number.isFinite(metrics.speedKmh) && (
+                  <Row
+                    label="Velocità in movimento"
+                    value={formatMetric(metrics.speedKmh, 0, 'km/h')}
+                  />
+                )}
+                {meta?.pauses && meta.pauses.length > 0 && (
+                  <Row
+                    label="Pause in registrazione"
+                    value={`${meta.pauses.length} · ${formatDuration(
+                      meta.pauses.reduce((sum, pause) => sum + (pause.endS - pause.startS), 0)
+                    )}`}
+                  />
+                )}
+                {meta?.merge && (
+                  <Row
+                    label="Gamba su questo telefono"
+                    value={roleLabel(meta.device.role) ?? 'non indicata'}
+                  />
+                )}
               </View>
+              {meta?.merge && (
+                <ThemedText type="small" themeColor="textSecondary">
+                  Le metriche qui sotto sono quelle della gamba registrata su questo
+                  telefono; la simmetria Sx/Dx è nel riquadro in cima.
+                </ThemedText>
+              )}
             </ThemedView>
 
             <ThemedView type="backgroundElement" style={styles.card}>
@@ -435,14 +654,6 @@ export default function SessionScreen() {
               </ThemedView>
             )}
 
-            {meta && (
-              <PrimaryButton
-                label="Unisci con l'altra gamba"
-                variant="secondary"
-                onPress={() => router.push(`/merge/${id}`)}
-              />
-            )}
-
             {!hasRaw && (
               <ThemedView type="backgroundElement" style={styles.card}>
                 <ThemedText type="smallBold">Sessione importata da JSON</ThemedText>
@@ -484,7 +695,9 @@ export default function SessionScreen() {
             )}
 
             <ThemedText type="smallBold" style={styles.sectionTitle}>
-              Curve
+              {meta?.merge
+                ? `Curve — ${roleLabel(meta.device.role) ?? 'gamba'} di questo telefono`
+                : 'Curve'}
             </ThemedText>
 
             {turns.length === 0 ? (
@@ -497,13 +710,14 @@ export default function SessionScreen() {
                 <ThemedView key={index} type="backgroundElement" style={styles.turnRow}>
                   <View style={styles.turnMain}>
                     <ThemedText type="smallBold">
-                      #{index + 1} · {sideLabel(turn.side)} ·{' '}
-                      {turn.durationS !== null ? formatMetric(turn.durationS, 1, 's') : '—'}
+                      #{index + 1} {sideArrow(turn.side)} {sideLabel(turn.side)} ·{' '}
+                      {fmtNd(turn.durationS, 1, 's')}
                     </ThemedText>
                     <ThemedText type="small" themeColor="textSecondary">
-                      edge {formatMetric(turn.edgeAngleMaxDeg ?? NaN, 0, '°')} · slip{' '}
-                      {formatMetric(turn.slipApexDeg ?? NaN, 0, '°')} · carico{' '}
-                      {formatMetric(turn.loadMaxG ?? turn.loadApexG ?? NaN, 1, 'g')}
+                      edge {fmtNd(turn.edgeAngleMaxDeg, 0, '°')} · slip{' '}
+                      {fmtNd(turn.slipApexDeg, 0, '°')} · carico{' '}
+                      {fmtNd(turn.loadMaxG ?? turn.loadApexG, 1, 'g')} · raggio{' '}
+                      {fmtNd(turn.radiusM, 1, 'm')}
                     </ThemedText>
                   </View>
                   <ThemedText
@@ -525,101 +739,10 @@ export default function SessionScreen() {
               ))
             )}
 
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              Esporta
-            </ThemedText>
-            <PrimaryButton
-              label="Sessione JSON"
-              variant="secondary"
-              onPress={() => share('json')}
-            />
-            <PrimaryButton label="Curve CSV" variant="secondary" onPress={() => share('csv')} />
-            {hasRaw && (
-              <PrimaryButton
-                label="Dati grezzi (NDJSON)"
-                variant="secondary"
-                onPress={() => share('raw')}
-              />
-            )}
-
-            {meta?.merge && (
-              <ThemedView type="backgroundElement" style={styles.card}>
-                <View style={styles.mergeHeader}>
-                  <ThemedText type="smallBold">Unione gambe</ThemedText>
-                  <ThemedText
-                    type="small"
-                    style={{
-                      color: meta.merge.quality === 'high' ? '#34C759' : theme.warning,
-                    }}>
-                    qualità {meta.merge.quality === 'high' ? 'buona' : 'bassa'}
-                  </ThemedText>
-                </View>
-                <View style={styles.mergeRow}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Curve abbinate
-                  </ThemedText>
-                  <ThemedText type="small">
-                    {formatMetric(meta.merge.matchRatePct ?? NaN, 0, '%')} ({meta.merge.matchedTurns})
-                  </ThemedText>
-                </View>
-                <View style={styles.mergeRow}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Direzione concorde
-                  </ThemedText>
-                  <ThemedText type="small">
-                    {formatMetric(meta.merge.sideAgreementPct ?? NaN, 0, '%')}
-                  </ThemedText>
-                </View>
-                <View style={styles.mergeRow}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Differenza edge
-                  </ThemedText>
-                  <ThemedText type="small">
-                    {formatMetric(meta.merge.edgeDiffMeanDeg ?? NaN, 1, '°')} medi ·{' '}
-                    {formatMetric(meta.merge.edgeDiffMaxDeg ?? NaN, 1, '°')} max
-                  </ThemedText>
-                </View>
-                <View style={styles.mergeRow}>
-                  <ThemedText type="small" themeColor="textSecondary">
-                    Carico esterno/interno
-                  </ThemedText>
-                  <ThemedText type="small">
-                    {Number.isFinite(meta.merge.loadRatioMean ?? NaN)
-                      ? `${(meta.merge.loadRatioMean as number).toFixed(1)}:1`
-                      : 'n/d'}
-                  </ThemedText>
-                </View>
-                {meta.merge.warnings.map((warning, index) => (
-                  <ThemedText key={index} type="small" themeColor="warning">
-                    {warning}
-                  </ThemedText>
-                ))}
-              </ThemedView>
-            )}
-
-            <ThemedText type="smallBold" style={styles.sectionTitle}>
-              Importa
-            </ThemedText>
-            <PrimaryButton
-              label={importing ? 'Importo…' : 'Sessione altra gamba (JSON)'}
-              variant="secondary"
-              disabled={importing}
-              onPress={importOtherLeg}
-            />
-            <ThemedText type="small" themeColor="textSecondary">
-              Apre il JSON esportato dall&apos;altro telefono e va alla schermata di unione.
-            </ThemedText>
-
             <ThemedText type="small" themeColor="textSecondary" style={styles.disclaimer}>
               Metriche sperimentali, soglie non validate sulla neve. Il raggio richiede il GPS;
               il femore non è lo sci: edge e carico sono stime.
             </ThemedText>
-
-            <Pressable onPress={handleDelete} hitSlop={8} accessibilityRole="button">
-              <ThemedText type="small" themeColor="warning" style={styles.delete}>
-                Elimina sessione
-              </ThemedText>
-            </Pressable>
           </ScrollView>
         )}
       </SafeAreaView>
@@ -730,8 +853,22 @@ const styles = StyleSheet.create({
   disclaimer: {
     textAlign: 'center',
   },
-  delete: {
-    textAlign: 'center',
-    marginTop: Spacing.two,
+  mergedBanner: {
+    borderWidth: 1,
+    borderColor: '#34C759',
+  },
+  actionGrid: {
+    gap: Spacing.two,
+  },
+  actionRow: {
+    flexDirection: 'row',
+    gap: Spacing.two,
+  },
+  actionCell: {
+    flex: 1,
+  },
+  rawLink: {
+    alignItems: 'center',
+    paddingVertical: Spacing.one,
   },
 });

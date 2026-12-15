@@ -18,6 +18,7 @@ import { Directory, File, Paths } from 'expo-file-system';
 
 import type { RecordedSample } from '@/sensors/recorder';
 
+import { mergedSessionTitle } from './session-display';
 import {
   SCHEMA_VERSION,
   type CreateSessionInput,
@@ -121,6 +122,8 @@ export function createSession(input: CreateSessionInput): { meta: SessionMeta; w
   const meta: SessionMeta = {
     schemaVersion: SCHEMA_VERSION,
     id,
+    title: input.title ?? null,
+    kind: input.kind ?? 'single',
     appVersion: input.appVersion,
     source: input.source ?? 'live',
     device: input.device,
@@ -131,6 +134,7 @@ export function createSession(input: CreateSessionInput): { meta: SessionMeta; w
     gps: input.gps,
     calibration: null,
     syncMarkers: [],
+    merge: input.merge ?? null,
     summary: null,
     turns: [],
   };
@@ -220,16 +224,32 @@ export function finalizeSession(
   return updated;
 }
 
-/** Salva l'esito dell'unione a due gambe nella sessione. */
+/**
+ * Salva l'esito dell'unione a due gambe nella sessione: da questo momento la
+ * sessione E' l'unione (kind/title aggiornati), e in home resta solo lei —
+ * la copia della singola gamba viene rimossa dal chiamante (deleteSession).
+ */
 export function updateSessionMerge(
   id: string,
-  merge: SessionMeta['merge']
+  merge: SessionMeta['merge'],
+  hostRole?: 'left' | 'right'
 ): SessionMeta | null {
   const meta = getSession(id);
   if (!meta) {
     return null;
   }
-  const updated: SessionMeta = { ...meta, merge: merge ?? null };
+  const updated: SessionMeta = merge
+    ? {
+        ...meta,
+        merge,
+        kind: 'merged',
+        title: meta.title ?? mergedSessionTitle(meta.startedAt),
+        // La gamba registrata su questo telefono diventa nota anche se in
+        // registrazione il ruolo era rimasto "single": serve a etichettare
+        // le curve della sessione unita.
+        device: hostRole ? { ...meta.device, role: hostRole } : meta.device,
+      }
+    : { ...meta, merge: null, kind: 'single', title: null };
   writeMeta(updated);
   return updated;
 }

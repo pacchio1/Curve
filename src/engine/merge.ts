@@ -32,6 +32,24 @@ export interface MergeLeg {
   /** Inizio sessione in epoch ms (meta.startedAt). */
   startedAtMs: number;
   turns: readonly MergeLegTurn[];
+  /**
+   * Durata coperta dalla registrazione in secondi (puo' essere minore
+   * dell'altra gamba se un telefono si e' spento/interrotto). Se assente,
+   * si usa la fine dell'ultima curva.
+   */
+  durationS?: number;
+}
+
+/** Curva vista da una sola gamba: non abbinata all'altra registrazione. */
+export interface UnmatchedTurn {
+  /** Gamba che ha rilevato la curva. */
+  leg: LegRole;
+  side: 'left' | 'right';
+  /** Secondi dall'inizio della sessione piu' antica. */
+  apexS: number;
+  durationS: number;
+  edgeAngleMaxDeg: number;
+  loadApexG: number;
 }
 
 export interface MatchedTurn {
@@ -62,10 +80,24 @@ export interface MatchedTurn {
 
 export interface MergeResult {
   matches: MatchedTurn[];
+  /** Curve viste solo dalla gamba sinistra / solo dalla destra. */
+  unmatchedLeft: UnmatchedTurn[];
+  unmatchedRight: UnmatchedTurn[];
   leftTurnCount: number;
   rightTurnCount: number;
   /** % di curve abbinate rispetto alla gamba con meno curve. */
   matchRatePct: number;
+  /**
+   * % di curve abbinate rispetto alla gamba con piu' curve: con coperture
+   * diverse (una registrazione piu' corta) e' il rapporto onesto; il
+   * matchRatePct su min() darebbe 100% anche se manca meta' registrazione.
+   */
+  coveragePct: number;
+  /** Durata coperta da ciascuna gamba, secondi (0 se ignota). */
+  leftCoverageS: number;
+  rightCoverageS: number;
+  /** Sovrapposizione temporale delle due coperture, secondi. */
+  overlapS: number;
   /** % di curve abbinate con la stessa direzione. */
   sideAgreementPct: number;
   edgeDiffMeanDeg: number;
@@ -92,6 +124,30 @@ function absoluteApexS(leg: MergeLeg, turn: MergeLegTurn): number {
   return leg.startedAtMs / 1000 + turn.apexS;
 }
 
+function coverageS(leg: MergeLeg): number {
+  if (leg.durationS !== undefined && Number.isFinite(leg.durationS) && leg.durationS > 0) {
+    return leg.durationS;
+  }
+  let end = 0;
+  for (const turn of leg.turns) {
+    if (Number.isFinite(turn.endS)) {
+      end = Math.max(end, turn.endS);
+    }
+  }
+  return end;
+}
+
+function toUnmatched(leg: LegRole, turn: MergeLegTurn, apexRelS: number): UnmatchedTurn {
+  return {
+    leg,
+    side: turn.side,
+    apexS: apexRelS,
+    durationS: turn.durationS,
+    edgeAngleMaxDeg: turn.edgeAngleMaxDeg,
+    loadApexG: turn.loadApexG,
+  };
+}
+
 /**
  * Unisce due registrazioni. Non lancia: con curve insufficienti restituisce
  * un risultato vuoto con `quality: "low"` e un avviso.
@@ -103,9 +159,11 @@ export function mergeLegs(
 ): MergeResult {
   const t0S = Math.min(a.startedAtMs, b.startedAtMs) / 1000;
   const usedB = new Set<number>();
+  const usedA = new Set<number>();
   const matches: MatchedTurn[] = [];
 
-  for (const turnA of a.turns) {
+  for (let indexA = 0; indexA < a.turns.length; indexA++) {
+    const turnA = a.turns[indexA];
     const apexA = absoluteApexS(a, turnA);
     let best = -1;
     let bestDelta = Infinity;
@@ -123,6 +181,7 @@ export function mergeLegs(
       continue;
     }
     usedB.add(best);
+    usedA.add(indexA);
     const turnB = b.turns[best];
     const apexB = absoluteApexS(b, turnB);
 
@@ -157,18 +216,55 @@ export function mergeLegs(
     });
   }
 
-  const leftTurnCount = a.turns.length;
-  const rightTurnCount = b.turns.length;
+  // I conteggi seguono i ruoli, non l'ordine degli argomenti: a puo' essere
+  // la gamba destra a seconda di quale telefono ospita l'unione.
+  const leftLeg = a.role === 'left' ? a : b;
+  const rightLeg = a.role === 'left' ? b : a;
+  const leftTurnCount = leftLeg.turns.length;
+  const rightTurnCount = rightLeg.turns.length;
   const reference = Math.min(leftTurnCount, rightTurnCount);
   const matchRatePct = reference > 0 ? (100 * matches.length) / reference : 0;
+  const coverageReference = Math.max(leftTurnCount, rightTurnCount);
+  const coveragePct = coverageReference > 0 ? (100 * matches.length) / coverageReference : 0;
   const agreements = matches.filter((match) => match.sideAgreement).length;
   const sideAgreementPct = matches.length > 0 ? (100 * agreements) / matches.length : 0;
-  const edgeDiffMeanDeg = mean(matches.map((match) => match.edgeDiffDeg));
-  const edgeDiffMaxDeg = finiteMax(matches.map((match) => match.edgeDiffDeg));
+  // La differenza di edge ha senso solo dove le gambe concordano sulla
+  // direzione: con direzioni discordi confronteremmo curve diverse.
+  const agreeing = matches.filter((match) => match.sideAgreement);
+  const forEdgeDiff = agreeing.length > 0 ? agreeing : matches;
+  const edgeDiffMeanDeg = mean(forEdgeDiff.map((match) => match.edgeDiffDeg));
+  const edgeDiffMaxDeg = finiteMax(forEdgeDiff.map((match) => match.edgeDiffDeg));
   const loadRatioMean = mean(matches.map((match) => match.loadRatio));
   const durationDiffMeanS = mean(
     matches.map((match) => Math.abs(match.durationLeftS - match.durationRightS))
   );
+
+  const unmatchedLeft: UnmatchedTurn[] = [];
+  const unmatchedRight: UnmatchedTurn[] = [];
+  a.turns.forEach((turn, index) => {
+    if (!usedA.has(index)) {
+      (a.role === 'left' ? unmatchedLeft : unmatchedRight).push(
+        toUnmatched(a.role, turn, absoluteApexS(a, turn) - t0S)
+      );
+    }
+  });
+  b.turns.forEach((turn, index) => {
+    if (!usedB.has(index)) {
+      (b.role === 'left' ? unmatchedLeft : unmatchedRight).push(
+        toUnmatched(b.role, turn, absoluteApexS(b, turn) - t0S)
+      );
+    }
+  });
+
+  const leftCoverageS = coverageS(leftLeg);
+  const rightCoverageS = coverageS(rightLeg);
+  const overlapStartS = Math.max(a.startedAtMs, b.startedAtMs) / 1000;
+  const overlapEndS =
+    Math.min(
+      a.startedAtMs / 1000 + coverageS(a),
+      b.startedAtMs / 1000 + coverageS(b)
+    );
+  const overlapS = Math.max(0, overlapEndS - overlapStartS);
 
   const warnings: string[] = [];
   if (matches.length === 0) {
@@ -178,6 +274,26 @@ export function mergeLegs(
   } else if (matchRatePct < 60) {
     warnings.push(
       `Solo ${matchRatePct.toFixed(0)}% di curve abbinate: controlla che i due telefoni abbiano registrato nello stesso momento.`
+    );
+  }
+  if (unmatchedLeft.length > 0 || unmatchedRight.length > 0) {
+    warnings.push(
+      `Confronto parziale: ${unmatchedLeft.length} curve solo Sx e ${unmatchedRight.length} solo Dx non sono abbinate (una registrazione si e' interrotta, ha avuto una pausa piu' lunga o una curva e' stata rilevata da un solo telefono).`
+    );
+  }
+  if (leftCoverageS > 0 && rightCoverageS > 0) {
+    const diffS = Math.abs(leftCoverageS - rightCoverageS);
+    const longerS = Math.max(leftCoverageS, rightCoverageS);
+    if (diffS > 2 && diffS > 0.2 * longerS) {
+      warnings.push(
+        `Coperture diverse: Sx ${(leftCoverageS).toFixed(0)} s, Dx ${(rightCoverageS).toFixed(0)} s. Sovrapposizione ${overlapS.toFixed(0)} s: la simmetria vale solo nella parte comune.`
+      );
+    }
+  }
+  if (leftTurnCount === 0 || rightTurnCount === 0) {
+    const emptySide = leftTurnCount === 0 ? 'sinistra (Sx)' : 'destra (Dx)';
+    warnings.push(
+      `La gamba ${emptySide} non ha curve rilevate: confronto impossibile, controlla quella registrazione.`
     );
   }
   if (matches.length > 1 && sideAgreementPct < 80) {
@@ -197,13 +313,21 @@ export function mergeLegs(
   }
 
   const quality: MergeResult['quality'] =
-    matches.length >= 2 && matchRatePct >= 60 && sideAgreementPct >= 80 ? 'high' : 'low';
+    matches.length >= 2 && matchRatePct >= 60 && coveragePct >= 80 && sideAgreementPct >= 80
+      ? 'high'
+      : 'low';
 
   return {
     matches,
+    unmatchedLeft,
+    unmatchedRight,
     leftTurnCount,
     rightTurnCount,
     matchRatePct,
+    coveragePct,
+    leftCoverageS,
+    rightCoverageS,
+    overlapS,
     sideAgreementPct,
     edgeDiffMeanDeg,
     edgeDiffMaxDeg,

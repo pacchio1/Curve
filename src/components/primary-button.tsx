@@ -7,7 +7,9 @@ export type PrimaryButtonProps = {
   label: string;
   onPress: () => void;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary';
+  variant?: 'primary' | 'secondary' | 'danger';
+  /** Compatto per griglie 2x2: carattere piu' piccolo, niente 52 px fissi. */
+  compact?: boolean;
   accessibilityLabel?: string;
 };
 
@@ -20,10 +22,12 @@ export function PrimaryButton({
   onPress,
   disabled = false,
   variant = 'primary',
+  compact = false,
   accessibilityLabel,
 }: PrimaryButtonProps) {
   const theme = useTheme();
-  const isPrimary = variant === 'primary';
+  const isFilled = variant === 'primary' || variant === 'danger';
+  const filledColor = variant === 'danger' ? '#D70015' : theme.tint;
 
   return (
     <Pressable
@@ -33,14 +37,19 @@ export function PrimaryButton({
       onPress={onPress}
       style={({ pressed }) => [
         styles.button,
-        isPrimary
-          ? { backgroundColor: theme.tint }
+        compact && styles.buttonCompact,
+        isFilled
+          ? { backgroundColor: filledColor }
           : { borderWidth: 1, borderColor: theme.tint, backgroundColor: 'transparent' },
         (pressed || disabled) && styles.pressed,
       ]}>
       <ThemedText
         type="smallBold"
-        style={[styles.label, { color: isPrimary ? '#ffffff' : theme.tint }]}>
+        style={[
+          styles.label,
+          compact && styles.labelCompact,
+          { color: isFilled ? '#ffffff' : theme.tint },
+        ]}>
         {label}
       </ThemedText>
     </Pressable>
@@ -56,6 +65,17 @@ const styles = StyleSheet.create({
   },
   label: {
     fontSize: 17,
+    textAlign: 'center',
+  },
+  buttonCompact: {
+    height: 'auto',
+    minHeight: 48,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  labelCompact: {
+    fontSize: 15,
+    lineHeight: 19,
   },
   pressed: {
     opacity: 0.75,

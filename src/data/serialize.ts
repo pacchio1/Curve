@@ -35,18 +35,27 @@ export interface TurnStats {
   vibrationMeanG2: number;
 }
 
-/** Statistiche aggregate delle curve serializzate. */
+/**
+ * Statistiche aggregate delle curve serializzate.
+ *
+ * Stesse regole del motore live (summarizeSession): il carving si calcola
+ * solo sulle curve con slip misurabile (senza GPS e' n/d, non 0%) e lo slip
+ * medio e' la media dei moduli (una frenata non compensa una derapata).
+ */
 export function turnStats(turns: readonly SessionTurn[]): TurnStats {
   const pick = (field: (turn: SessionTurn) => number | null): number[] =>
     turns.map(field).filter((value): value is number => value !== null && Number.isFinite(value));
-  const carving = turns.filter((turn) => turn.carving).length;
+  const measured = turns.filter(
+    (turn) => turn.slipApexDeg !== null && Number.isFinite(turn.slipApexDeg)
+  );
+  const carving = measured.filter((turn) => turn.carving).length;
   const edgeValues = pick((turn) => turn.edgeAngleMaxDeg);
   return {
     turnCount: turns.length,
     leftTurns: turns.filter((turn) => turn.side === 'left').length,
     rightTurns: turns.filter((turn) => turn.side === 'right').length,
-    carvingPercent: turns.length > 0 ? (100 * carving) / turns.length : NaN,
-    slipMeanDeg: mean(pick((turn) => turn.slipApexDeg)),
+    carvingPercent: measured.length > 0 ? (100 * carving) / measured.length : NaN,
+    slipMeanDeg: mean(pick((turn) => turn.slipApexDeg).map((value) => Math.abs(value))),
     edgeAngleMaxDeg: edgeValues.length > 0 ? Math.max(...edgeValues) : NaN,
     radiusMeanM: mean(pick((turn) => turn.radiusM)),
     loadPeakG: maxAbs(pick((turn) => turn.loadMaxG ?? turn.loadApexG)),

@@ -5,7 +5,14 @@
  * dalla Fase 4. Niente NaN: i valori non calcolabili sono null.
  */
 
-import type { SessionDevice, SessionSource, SessionSummary, SessionTurn } from './session-types';
+import type {
+  SessionDevice,
+  SessionKind,
+  SessionMergeSummary,
+  SessionSource,
+  SessionSummary,
+  SessionTurn,
+} from './session-types';
 
 export const EXPORT_SCHEMA_VERSION = 1 as const;
 
@@ -18,6 +25,11 @@ export interface CurveExport {
   device: SessionDevice;
   startedAt: string;
   endedAt: string | null;
+  /** Titolo/tipo della sessione (le unioni esportano la loro identita'). */
+  title?: string | null;
+  kind?: SessionKind;
+  /** Esito unione salvato, se la sessione e' gia' un'unione Sx+Dx. */
+  merge?: SessionMergeSummary | null;
   sampleRateHz: number;
   gps: boolean;
   calibration: null;
@@ -58,5 +70,8 @@ export function sessionSummaryFromExport(data: CurveExport): SessionSummary {
     gapDurationS: summary.gapDurationS ?? 0,
     gapPct: data.dataQuality.gapPct ?? 0,
     maxGapS: 0,
+    // La velocita' dell'export originale non va persa all'import: senza,
+    // una sessione importata mostrerebbe sempre "n/d" anche con GPS.
+    speedMeanKmh: summary.speedMeanKmh ?? null,
   };
 }

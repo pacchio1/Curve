@@ -61,6 +61,9 @@ export function loadAlongAxisG(accelG: Vec3, axis: Vec3): number {
 /** Raggio oltre il quale la stima e' implausibile (v/ω rumoroso): meglio NaN. */
 export const MAX_PLAUSIBLE_RADIUS_M = 150;
 
+/** Semi-ampiezza della finestra attorno all'apice per slip e velocita' media. */
+export const SLIP_WINDOW_S = 0.25;
+
 export interface TurnInputs {
   turn: Turn;
   t: readonly number[];
@@ -105,14 +108,40 @@ export function summarizeTurn(input: TurnInputs): TurnMetrics {
     }
   }
 
-  const apexAccel = linearAccelWorld[apexIndex];
-  const apexSpeed = input.speedMps?.[apexIndex] ?? NaN;
-  const apexHeading = input.headingDeg?.[apexIndex] ?? NaN;
+  // Finestra attorno all'apice (±0.25 s): un singolo campione — soprattutto
+  // con GPS interpolato — e' troppo rumoroso per slip e raggio.
+  const apexTimeS = t[apexIndex];
+  const windowIndexes: number[] = [];
+  for (let i = startIndex; i <= endIndex; i++) {
+    if (Math.abs(t[i] - apexTimeS) <= SLIP_WINDOW_S) {
+      windowIndexes.push(i);
+    }
+  }
+  if (windowIndexes.length === 0) {
+    windowIndexes.push(apexIndex);
+  }
+
   // Senza direzione di moto lo slip non e' definibile: il frame mondo ha uno
   // yaw arbitrario (nessuna calibrazione di montaggio), non assumiamo X = moto.
-  const slip = Number.isFinite(apexHeading) ? slipAngleDeg(apexHeading, apexAccel) : NaN;
-  const apexRadius =
-    apexSpeed >= input.thresholds.minSpeedMps ? turnRadiusM(apexSpeed, yawRate[apexIndex]) : NaN;
+  const slips: number[] = [];
+  const speeds: number[] = [];
+  for (const i of windowIndexes) {
+    const heading = input.headingDeg?.[i] ?? NaN;
+    if (Number.isFinite(heading)) {
+      slips.push(slipAngleDeg(heading, linearAccelWorld[i]));
+    }
+    const speed = input.speedMps?.[i] ?? NaN;
+    if (Number.isFinite(speed) && speed >= input.thresholds.minSpeedMps) {
+      speeds.push(speed);
+    }
+  }
+  // Media dei moduli nella finestra: una frenata momentanea non deve
+  // compensare una derapata nello stesso apice.
+  const slip =
+    slips.length > 0 ? nanMean(slips.map((value) => Math.abs(value))) : NaN;
+  const meanSpeed =
+    speeds.length > 0 ? speeds.reduce((sum, value) => sum + value, 0) / speeds.length : NaN;
+  const apexRadius = turnRadiusM(meanSpeed, yawRate[apexIndex]);
   const radius =
     Number.isFinite(apexRadius) && apexRadius <= MAX_PLAUSIBLE_RADIUS_M ? apexRadius : NaN;
 

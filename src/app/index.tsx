@@ -9,6 +9,11 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { formatDateTime, formatDuration } from '@/data/format';
+import {
+  isMergedSession,
+  mergedHomeSubtitle,
+  sessionDisplayTitle,
+} from '@/data/session-display';
 import { listSessions, recoverInterruptedSessions } from '@/data/session-store';
 import type { SessionMeta } from '@/data/session-types';
 import { useTheme } from '@/hooks/use-theme';
@@ -35,6 +40,12 @@ function sessionBadge(session: SessionMeta): SessionBadge | null {
   const status = statusLabel(session.status);
   if (status) {
     return { text: status, tone: session.status === 'recording' ? 'info' : 'warn' };
+  }
+  if (isMergedSession(session)) {
+    return {
+      text: 'UNITE',
+      tone: session.merge?.quality === 'high' ? 'good' : 'warn',
+    };
   }
   const summary = session.summary;
   if (!summary) {
@@ -135,18 +146,21 @@ export default function HomeScreen() {
                 <Pressable
                   key={session.id}
                   accessibilityRole="button"
-                  accessibilityLabel={`Sessione del ${formatDateTime(session.startedAt)}`}
+                  accessibilityLabel={sessionDisplayTitle(session)}
                   onPress={() => router.push(`/session/${session.id}`)}
                   style={({ pressed }) => [pressed && styles.pressed]}>
                   <ThemedView type="backgroundElement" style={styles.sessionRow}>
                     <View style={styles.sessionMain}>
                       <ThemedText type="smallBold" style={styles.sessionDate}>
-                        {formatDateTime(session.startedAt)}
+                        {sessionDisplayTitle(session)}
                       </ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
-                        {summary
-                          ? `${formatDuration(summary.durationS)} · ${summary.rateHz.toFixed(0)} Hz · ${summary.gapCount === 0 ? 'nessun buco' : `${summary.gapCount} buchi`}`
-                          : 'dati non disponibili'}
+                        {isMergedSession(session)
+                          ? (mergedHomeSubtitle(session) ??
+                            `unione Sx + Dx · ${formatDateTime(session.startedAt)}`)
+                          : summary
+                            ? `${formatDuration(summary.durationS)} · ${summary.rateHz.toFixed(0)} Hz · ${summary.gapCount === 0 ? 'nessun buco' : `${summary.gapCount} buchi`}`
+                            : 'dati non disponibili'}
                       </ThemedText>
                       {session.source !== 'live' && (
                         <ThemedText type="small" themeColor="textSecondary">

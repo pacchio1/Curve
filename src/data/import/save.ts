@@ -9,6 +9,8 @@ import type { RecordedSample } from '@/sensors/recorder';
 import { createSession, finalizeSession, updateSessionTurns } from '../session-store';
 import type {
   SessionDevice,
+  SessionKind,
+  SessionMergeSummary,
   SessionMeta,
   SessionSource,
   SessionSummary,
@@ -29,6 +31,10 @@ export interface SaveImportedSessionInput {
   turns?: SessionTurn[];
   /** Impostato per l'import JSON: fine nota. */
   endedAt?: string | null;
+  /** Identita' conservata per l'import di una sessione gia' unita. */
+  title?: string | null;
+  kind?: SessionKind;
+  merge?: SessionMergeSummary | null;
 }
 
 /** Statistiche di qualita' dai soli timestamp (stessa metrica della live). */
@@ -68,6 +74,9 @@ export function saveImportedSession(
     gps: input.gps,
     source: input.source,
     startedAt: input.startedAt,
+    title: input.title ?? null,
+    kind: input.kind,
+    merge: input.merge ?? null,
   });
 
   const samples = input.samples ?? [];

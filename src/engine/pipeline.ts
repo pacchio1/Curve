@@ -20,6 +20,9 @@ import type { ImuSample, SessionMetrics, Thresholds, Vec3 } from './types';
 
 const GRAVITY = 9.80665;
 
+/** Sotto questa velocita' sei fermo (o quasi): esclusa dalla media in movimento. */
+export const MIN_MOVING_SPEED_MPS = 1;
+
 /** Campione in ingresso: accelerazione in g, giroscopio in rad/s. */
 export interface AnalyzeSample {
   t: number;
@@ -210,9 +213,12 @@ export function analyzeSession(
     return emptyAnalysis();
   }
 
-  // Ordina e scarta duplicati/timestamp non validi: le metriche assumono t crescente.
+  // Ordina per timestamp (un file importato disordinato non deve perdere
+  // campioni) e scarta duplicati/timestamp non validi: le metriche assumono
+  // t crescente.
+  const ordered = [...samples].sort((a, b) => a.t - b.t);
   const clean: AnalyzeSample[] = [];
-  for (const sample of samples) {
+  for (const sample of ordered) {
     if (
       !Number.isFinite(sample.t) ||
       !finiteVec(sample.accel) ||
@@ -290,7 +296,9 @@ export function analyzeSession(
     yawRate.push(qRotate(q, clean[i].gyro)[2]);
     skiNormalWorld.push(qRotate(q, [0, 0, 1]));
     legAxisWorld.push(qRotate(q, [0, 1, 0]));
-    accelMagnitudeG.push(vNorm(sample.accel));
+    // Vibrazione 20-45 Hz dal segnale grezzo: quello filtrato (passa-basso
+    // 18 Hz) avrebbe gia' cancellato la banda che vogliamo misurare.
+    accelMagnitudeG.push(vNorm(clean[i].accel));
   }
 
   let speedMps: number[] | undefined;
@@ -406,8 +414,10 @@ export function analyzeSession(
     })
   );
 
+  // "Velocita' media" = media solo in movimento (>= 1 m/s): fermi in partenza,
+  // code alla seggiovia e risalita trascinerebbero il valore verso lo zero.
   const validSpeeds = (speedMps ?? []).filter(
-    (value) => Number.isFinite(value) && value >= 0
+    (value) => Number.isFinite(value) && value >= MIN_MOVING_SPEED_MPS
   );
   const speedMeanMps =
     validSpeeds.length > 0

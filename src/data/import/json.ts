@@ -9,7 +9,11 @@
 import type { CurveExport } from '../export-schema';
 import { sessionSummaryFromExport } from '../export-schema';
 import type { SaveImportedSessionInput } from './save';
-import type { SessionDevice, SessionTurn } from '../session-types';
+import type {
+  SessionDevice,
+  SessionMergeSummary,
+  SessionTurn,
+} from '../session-types';
 
 export type ParseExportResult =
   | { ok: true; data: CurveExport }
@@ -48,6 +52,17 @@ function normalizeTurn(value: unknown, index: number): SessionTurn | null {
     vibrationG2: numberOrNull(value.vibrationG2),
     carving: value.carving === true,
   };
+}
+
+function normalizeMerge(value: unknown): SessionMergeSummary | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  if (typeof value.otherSessionId !== 'string' || typeof value.matchedTurns !== 'number') {
+    return null;
+  }
+  // Il resto viene dall'export della stessa app: si conserva cosi' com'e'.
+  return value as unknown as SessionMergeSummary;
 }
 
 export function parseCurveExport(text: string): ParseExportResult {
@@ -92,6 +107,9 @@ export function parseCurveExport(text: string): ParseExportResult {
       : { model: null, osVersion: null, role: 'single' },
     startedAt: parsed.startedAt,
     endedAt: typeof parsed.endedAt === 'string' ? parsed.endedAt : null,
+    title: typeof parsed.title === 'string' ? parsed.title : null,
+    kind: parsed.kind === 'merged' ? 'merged' : 'single',
+    merge: normalizeMerge(parsed.merge),
     sampleRateHz: typeof parsed.sampleRateHz === 'number' ? parsed.sampleRateHz : 100,
     gps: parsed.gps === true,
     calibration: null,
@@ -152,6 +170,9 @@ export function saveInputFromExport(
     gps: data.gps,
     summary: sessionSummaryFromExport(data),
     turns: data.turns,
+    title: data.title ?? null,
+    kind: data.kind ?? 'single',
+    merge: data.merge ?? null,
   };
 }
 

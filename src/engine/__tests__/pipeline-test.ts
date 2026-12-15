@@ -142,6 +142,50 @@ describe('analyzeSession', () => {
     expect(result.metrics.turns[0].radiusM).toBeNaN();
   });
 
+  it('ordina i campioni disordinati invece di scartarli', () => {
+    const samples = synthetic({ seconds: 6, yawRateRadS: Math.PI / 6, turnFromS: 1.5, turnToS: 4.5 });
+    const reversed = [...samples].reverse();
+    const result = analyzeSession(reversed);
+    expect(result.usedSamples).toBe(samples.length);
+    expect(result.metrics.turnCount).toBe(1);
+  });
+
+  it('la velocita media esclude i fermi (media in movimento)', () => {
+    const startedAtMs = 1_700_000_000_000;
+    const gps: GpsPoint[] = [
+      { tMs: startedAtMs, speed: 0, heading: 0 },
+      { tMs: startedAtMs + 3000, speed: 0, heading: 0 },
+      { tMs: startedAtMs + 6000, speed: 10, heading: 0 },
+    ];
+    const result = analyzeSession(synthetic({ seconds: 6 }), { gps, startedAtMs });
+    // Interpolazione: ~0 fino a 3 s, poi rampa a 10. La media su tutta la
+    // sessione sarebbe ~2.5 m/s; escludendo i fermi resta la rampa: ~5.5 m/s.
+    expect(result.metrics.speedMeanMps).toBeGreaterThan(5);
+    expect(result.metrics.speedMeanMps).toBeLessThan(6);
+  });
+
+  it('vibrazione misurata sul segnale grezzo, non dopo il passa-basso 18 Hz', () => {
+    // 3 s, curva da 1.5 a 4.5 s, accelerazione verticale oscillante a 30 Hz.
+    const samples = Array.from({ length: 600 }, (_, i) => {
+      const t = i / FS;
+      const inTurn = t >= 1.5 && t < 4.5;
+      return {
+        t,
+        accel: [
+          0,
+          0,
+          1 + (inTurn ? 0.5 * Math.sin(2 * Math.PI * 30 * t) : 0),
+        ] as Vec3,
+        gyro: [0, 0, inTurn ? Math.PI / 6 : 0] as Vec3,
+      };
+    });
+    const result = analyzeSession(samples);
+    expect(result.metrics.turnCount).toBe(1);
+    // Atteso ~ (0.5^2)/2 = 0.125 g^2 nella banda; col passa-basso a monte
+    // scenderebbe sotto 0.05.
+    expect(result.metrics.turns[0].vibrationG2).toBeGreaterThan(0.06);
+  });
+
   it('la pausa non conta come buco ne abbassa il rate', () => {
     const samples = synthetic({ seconds: 6 });
     // 2 s di pausa: i campioni mancano ma l'intervallo e dichiarato.

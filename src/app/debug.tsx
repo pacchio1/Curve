@@ -11,8 +11,8 @@ import { useTheme } from '@/hooks/use-theme';
 interface DebugEntry {
   title: string;
   description: string;
-  route: '/import' | '/sensors';
-  symbol: 'square.and.arrow.down' | 'waveform.path.ecg';
+  route: '/import' | '/sensors' | '/live-debug';
+  symbol: 'square.and.arrow.down' | 'waveform.path.ecg' | 'arrow.left.arrow.right';
 }
 
 const ENTRIES: DebugEntry[] = [
@@ -27,6 +27,12 @@ const ENTRIES: DebugEntry[] = [
     description: 'Rate e valori live di accelerometro e giroscopio',
     route: '/sensors',
     symbol: 'waveform.path.ecg',
+  },
+  {
+    title: 'Debug live direzione',
+    description: 'Frecce Sx/Dx e inclinazione in tempo reale, come le vede il motore',
+    route: '/live-debug',
+    symbol: 'arrow.left.arrow.right',
   },
 ];
 

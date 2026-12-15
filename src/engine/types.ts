@@ -61,7 +61,7 @@ export interface TurnMetrics {
   edgeAngleMaxDeg: number;
   /** Velocita' di cambio bordo, in gradi/s. */
   edgeChangeDegS: number;
-  /** Slip all'apice, in gradi (0 = carve puro, 90 = derapata laterale pura). */
+  /** Slip all'apice, in gradi: media dei moduli nella finestra ±0.25 s (0 = carve puro). */
   slipApexDeg: number;
   /** Raggio stimato all'apice, in metri (NaN senza GPS). */
   radiusM: number;

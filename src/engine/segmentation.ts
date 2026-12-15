@@ -44,21 +44,44 @@ export function segmentTurns(
   let side: TurnSide = 'right';
   let angle = 0;
 
+  // Un buco piu' lungo di cosi' chiude la curva: l'integrale dello yaw non deve
+  // attraversare una pausa o un'interruzione dei sensori (creerebbe angoli e
+  // durate fantasma). Gli archi dello stesso lato entro mergeGapS vengono
+  // comunque rifusi sotto.
+  const gapSplitS = Math.max(0.5, opts.mergeGapS);
+
   for (let i = 0; i < n; i++) {
     const y = yawRate[i];
     const dt = i === 0 ? 0 : t[i] - t[i - 1];
+
+    if (inTurn && dt > gapSplitS) {
+      raw.push({ start, end: i - 1, side, angle });
+      inTurn = false;
+      angle = 0;
+    }
+
     if (!inTurn) {
       if (Math.abs(y) > opts.enterRadS) {
         inTurn = true;
         start = i;
         side = y > 0 ? 'left' : 'right';
-        angle = Math.abs(y) * dt;
+        angle = 0;
       }
     } else {
-      angle += Math.abs(y) * dt;
-      if (Math.abs(y) < opts.exitRadS) {
+      const sign = side === 'left' ? 1 : -1;
+      const opposite = Math.sign(y) !== 0 && Math.sign(y) !== sign;
+      if (opposite && Math.abs(y) > opts.enterRadS) {
+        // Cambio di lato senza passare da |yaw| < exit (transizione diretta):
+        // chiudi la curva precedente e aprine una nuova dell'altro lato.
+        raw.push({ start, end: i - 1, side, angle });
+        start = i;
+        side = y > 0 ? 'left' : 'right';
+        angle = 0;
+      } else if (Math.abs(y) < opts.exitRadS) {
         raw.push({ start, end: i, side, angle });
         inTurn = false;
+      } else if (!opposite) {
+        angle += Math.abs(y) * dt;
       }
     }
   }

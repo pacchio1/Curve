@@ -10,8 +10,9 @@ import { Spacing } from '@/constants/theme';
 import { analyzeStoredSession, type StoredAnalysis } from '@/data/analyze-session';
 import { shareMergedLegs } from '@/data/export';
 import { formatDateTime, formatDuration, formatMetric } from '@/data/format';
+import { isMergedSession } from '@/data/session-display';
 import { importSessionFromPicker } from '@/data/import/quick';
-import { getSession, listSessions, updateSessionMerge } from '@/data/session-store';
+import { deleteSession, getSession, listSessions, updateSessionMerge } from '@/data/session-store';
 import type { SessionMeta } from '@/data/session-types';
 import { mergeLegs, type MergeLeg, type MergeResult } from '@/engine/merge';
 import { useTheme } from '@/hooks/use-theme';
@@ -34,6 +35,9 @@ function legFromAnalysis(meta: SessionMeta, analysis: StoredAnalysis): MergeLeg 
   return {
     role,
     startedAtMs: startedAtMs(meta),
+    // Copertura reale: se una registrazione si e' interrotta a meta', il merge
+    // deve dirlo invece di fingere simmetria sull'intera durata.
+    durationS: analysis.metrics.durationS,
     turns: analysis.turnWindows.map((window, index) => {
       const turn = analysis.metrics.turns[index];
       return {
@@ -54,6 +58,7 @@ function legFromMeta(meta: SessionMeta): MergeLeg {
   return {
     role,
     startedAtMs: startedAtMs(meta),
+    durationS: meta.summary?.durationS,
     turns: meta.turns.map((turn) => ({
       side: turn.side,
       startS: turn.tStart ?? NaN,
@@ -99,7 +104,8 @@ export default function MergeScreen() {
     }
     const currentStart = startedAtMs(current);
     return sessions
-      .filter((session) => session.id !== current.id)
+      // Una sessione gia' unita non e' una gamba singola: non si ri-unisce.
+      .filter((session) => session.id !== current.id && !isMergedSession(session))
       .sort((a, b) => Math.abs(startedAtMs(a) - currentStart) - Math.abs(startedAtMs(b) - currentStart));
   }, [current, sessions]);
 
@@ -169,24 +175,77 @@ export default function MergeScreen() {
     if (!current || !selected || !result) {
       return;
     }
-    const finite = (value: number) => (Number.isFinite(value) ? value : null);
-    const saved = updateSessionMerge(current.id, {
-      otherSessionId: selected.id,
-      quality: result.quality,
-      matchRatePct: finite(result.matchRatePct),
-      sideAgreementPct: finite(result.sideAgreementPct),
-      edgeDiffMeanDeg: finite(result.edgeDiffMeanDeg),
-      edgeDiffMaxDeg: finite(result.edgeDiffMaxDeg),
-      loadRatioMean: finite(result.loadRatioMean),
-      durationDiffMeanS: finite(result.durationDiffMeanS),
-      matchedTurns: result.matches.length,
-      warnings: result.warnings,
-      savedAt: new Date().toISOString(),
-    });
-    if (saved) {
-      Alert.alert('Unione salvata', 'La trovi nella schermata della sessione.');
-    }
-  }, [current, result, selected]);
+    Alert.alert(
+      'Salvare l’unione?',
+      `Questa sessione diventa “Unione gambe Sx + Dx” e sarà l’unica a restare in elenco per questa run. La singola gamba del ${formatDateTime(selected.startedAt)} verrà rimossa da questo telefono (l’altro telefono conserva la sua copia).`,
+      [
+        { text: 'Annulla', style: 'cancel' },
+        {
+          text: 'Salva unione',
+          onPress: () => {
+            const finite = (value: number) => (Number.isFinite(value) ? value : null);
+            const leftMeta = effectiveSide === 'left' ? current : selected;
+            const rightMeta = effectiveSide === 'right' ? current : selected;
+            const saved = updateSessionMerge(current.id, {
+              otherSessionId: selected.id,
+              quality: result.quality,
+              matchRatePct: finite(result.matchRatePct),
+              sideAgreementPct: finite(result.sideAgreementPct),
+              edgeDiffMeanDeg: finite(result.edgeDiffMeanDeg),
+              edgeDiffMaxDeg: finite(result.edgeDiffMaxDeg),
+              loadRatioMean: finite(result.loadRatioMean),
+              durationDiffMeanS: finite(result.durationDiffMeanS),
+              matchedTurns: result.matches.length,
+              leftSessionId: leftMeta.id,
+              rightSessionId: rightMeta.id,
+              leftTurnCount: result.leftTurnCount,
+              rightTurnCount: result.rightTurnCount,
+              unmatchedLeftCount: result.unmatchedLeft.length,
+              unmatchedRightCount: result.unmatchedRight.length,
+              leftCoverageS: finite(result.leftCoverageS),
+              rightCoverageS: finite(result.rightCoverageS),
+              overlapS: finite(result.overlapS),
+              matches: result.matches.map((match) => ({
+                side: match.side,
+                apexS: finite(match.apexS),
+                lagS: finite(match.lagS),
+                edgeLeftDeg: finite(match.edgeLeftDeg),
+                edgeRightDeg: finite(match.edgeRightDeg),
+                edgeDiffDeg: finite(match.edgeDiffDeg),
+                loadLeftG: finite(match.loadLeftG),
+                loadRightG: finite(match.loadRightG),
+                outerLoadG: finite(match.outerLoadG),
+                innerLoadG: finite(match.innerLoadG),
+                loadRatio: finite(match.loadRatio),
+                durationLeftS: finite(match.durationLeftS),
+                durationRightS: finite(match.durationRightS),
+                sideAgreement: match.sideAgreement,
+              })),
+              unmatched: [...result.unmatchedLeft, ...result.unmatchedRight].map((turn) => ({
+                leg: turn.leg,
+                side: turn.side,
+                apexS: finite(turn.apexS),
+                durationS: finite(turn.durationS),
+                edgeAngleMaxDeg: finite(turn.edgeAngleMaxDeg),
+                loadApexG: finite(turn.loadApexG),
+              })),
+              warnings: result.warnings,
+              savedAt: new Date().toISOString(),
+            }, effectiveSide);
+            if (!saved) {
+              Alert.alert('Salvataggio non riuscito', 'La sessione non è stata aggiornata.');
+              return;
+            }
+            // Resta solo l'unione: via la copia della singola gamba da questo
+            // telefono. Se la cancellazione fallisce resta comunque l'unione
+            // salvata; la singola si puo' eliminare a mano dalla sua schermata.
+            deleteSession(selected.id);
+            router.back();
+          },
+        },
+      ]
+    );
+  }, [current, effectiveSide, result, selected]);
 
   const share = useCallback(() => {
     if (!current || !selected || !result) {
@@ -236,6 +295,12 @@ export default function MergeScreen() {
             {formatDateTime(current.startedAt)}. Scegli quale gamba è questo telefono e la
             registrazione dell&apos;altra: devono essere partite insieme.
           </ThemedText>
+          {isMergedSession(current) && (
+            <ThemedText type="small" themeColor="warning">
+              Questa sessione è già l’unione Sx + Dx di una run precedente: salvando una
+              nuova unione sostituisci quella salvata.
+            </ThemedText>
+          )}
         </View>
 
         <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
@@ -324,6 +389,7 @@ export default function MergeScreen() {
                         {session.summary
                           ? ` · ${formatDuration(session.summary.durationS)} · ${session.summary.rateHz.toFixed(0)} Hz`
                           : ''}
+                        {session.status === 'interrupted' ? ' · interrotta' : ''}
                       </ThemedText>
                     </View>
                     {active && (
@@ -375,6 +441,18 @@ export default function MergeScreen() {
                   label="Differenza durata"
                   value={formatMetric(result.durationDiffMeanS, 2, 's')}
                 />
+                <Row
+                  label="Curve solo Sx / solo Dx"
+                  value={`${result.unmatchedLeft.length} / ${result.unmatchedRight.length}`}
+                />
+                <Row
+                  label="Copertura Sx / Dx"
+                  value={`${formatDuration(result.leftCoverageS)} / ${formatDuration(result.rightCoverageS)}`}
+                />
+                <Row
+                  label="Sovrapposizione"
+                  value={`${formatDuration(result.overlapS)} · copertura ${formatMetric(result.coveragePct, 0, '%')}`}
+                />
                 <ThemedText type="small" themeColor="textSecondary">
                   Riferimenti: simmetria edge ottima sotto 2°, buona sotto 5°; carico 2,3:1
                   buon livello, 4:1 avanzato.
@@ -401,6 +479,25 @@ export default function MergeScreen() {
                         {formatMetric(match.edgeRightDeg, 0, '°')} · carico Sx{' '}
                         {formatMetric(match.loadLeftG, 1, 'g')} / Dx{' '}
                         {formatMetric(match.loadRightG, 1, 'g')}
+                      </ThemedText>
+                    </ThemedView>
+                  ))}
+                </>
+              )}
+
+              {(result.unmatchedLeft.length > 0 || result.unmatchedRight.length > 0) && (
+                <>
+                  <ThemedText type="smallBold">Curve non abbinate</ThemedText>
+                  {[...result.unmatchedLeft, ...result.unmatchedRight].map((turn, index) => (
+                    <ThemedView key={index} type="backgroundElement" style={styles.turnRow}>
+                      <ThemedText type="smallBold">
+                        solo {turn.leg === 'left' ? 'Sx' : 'Dx'} ·{' '}
+                        {turn.side === 'left' ? '← Sx' : '→ Dx'} ·{' '}
+                        {formatMetric(turn.apexS, 1, 's')}
+                      </ThemedText>
+                      <ThemedText type="small" themeColor="textSecondary">
+                        edge {formatMetric(turn.edgeAngleMaxDeg, 0, '°')} · carico{' '}
+                        {formatMetric(turn.loadApexG, 1, 'g')}
                       </ThemedText>
                     </ThemedView>
                   ))}

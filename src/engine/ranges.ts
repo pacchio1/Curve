@@ -28,14 +28,14 @@ export interface MetricRange {
 
 export const METRIC_RANGES = {
   speedKmh: {
-    label: 'Velocità media',
+    label: 'Velocità media in movimento',
     unit: 'km/h',
     domain: [0, 80],
     good: [20, 40],
     digits: 0,
-    note: '20–40 ricreativo, 40–60 buon livello',
+    note: '20–40 ricreativo, 40–60 buon livello (fermi esclusi)',
     hint:
-      "Quanto vai veloce in media. Andare forte non vuol dire sciare bene: guarda se il raggio resta costante.",
+      "Quanto vai veloce mentre ti muovi: i momenti fermo (partenze, code) non abbassano la media. Andare forte non vuol dire sciare bene: guarda se il raggio resta costante.",
   },
   radiusM: {
     label: 'Raggio medio',
@@ -63,9 +63,9 @@ export const METRIC_RANGES = {
     domain: [0, 4],
     good: [1.1, 2.5],
     digits: 2,
-    note: '1.1–1.5 ricreativo, 2.5–3.5 GS',
+    note: '1.1–1.5 ricreativo, 2.5–3.5 GS · stima sul telefono',
     hint:
-      "Quanta forza arriva sulla gamba dentro la curva. Più alto = stai spingendo di più.",
+      "Quanta forza arriva sulla gamba dentro la curva, stimata da come il telefono e' orientato in tasca. Più alto = stai spingendo di più, ma senza calibrazione prendila come confronto tra curve, non come misura assoluta.",
   },
   slipDeg: {
     label: 'Slip medio',

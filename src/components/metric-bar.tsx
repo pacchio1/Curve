@@ -35,9 +35,16 @@ export function MetricBar({ range, value, unavailableLabel }: MetricBarProps) {
   const marker = fractionIn(value, range.domain);
 
   const valueColor = !available ? 'textSecondary' : good ? 'tint' : 'warning';
-  const valueText = available
-    ? `${VALUE_DIGITS(value, range.digits)} ${range.unit}`.trim()
-    : (unavailableLabel ?? 'n/d');
+  const valueText = available ? `${VALUE_DIGITS(value, range.digits)} ${range.unit}`.trim() : 'n/d';
+  // Verdetto in parole, sotto la barra: "nella zona consigliata" / fuori.
+  const verdict = !available
+    ? null
+    : good
+      ? 'nella zona consigliata'
+      : value < range.good[0]
+        ? 'sotto la zona consigliata'
+        : 'sopra la zona consigliata';
+  const verdictColor = !available ? theme.textSecondary : good ? '#34C759' : theme.warning;
 
   return (
     <View style={styles.container}>
@@ -72,7 +79,11 @@ export function MetricBar({ range, value, unavailableLabel }: MetricBarProps) {
           <View
             style={[
               styles.marker,
-              { left: `${marker * 100}%`, backgroundColor: theme.text },
+              {
+                left: `${marker * 100}%`,
+                backgroundColor: good ? '#34C759' : theme.warning,
+                borderColor: theme.background,
+              },
             ]}
           />
         )}
@@ -81,11 +92,24 @@ export function MetricBar({ range, value, unavailableLabel }: MetricBarProps) {
         <ThemedText type="small" themeColor="textSecondary" style={styles.hint}>
           {range.hint}
         </ThemedText>
-      ) : range.note ? (
-        <ThemedText type="small" style={styles.note}>
-          {range.note}
+      ) : !available && unavailableLabel ? (
+        <ThemedText type="small" themeColor="warning" style={styles.note}>
+          {unavailableLabel}
         </ThemedText>
-      ) : null}
+      ) : (
+        <View style={styles.noteRow}>
+          {range.note ? (
+            <ThemedText type="small" themeColor="textSecondary" style={styles.note}>
+              {range.note}
+            </ThemedText>
+          ) : null}
+          {verdict && (
+            <ThemedText type="smallBold" style={[styles.note, { color: verdictColor }]}>
+              {verdict}
+            </ThemedText>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -133,9 +157,15 @@ const styles = StyleSheet.create({
     borderColor: '#000000',
   },
   note: {
-    color: '#34C759',
     fontSize: 11,
     lineHeight: 14,
+  },
+  noteRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+    gap: Spacing.two,
+    flexWrap: 'wrap',
   },
   hint: {
     fontSize: 12,

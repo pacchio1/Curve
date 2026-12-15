@@ -92,6 +92,49 @@ describe('mergeLegs', () => {
     expect(result.quality).toBe('low');
   });
 
+  test('copertura asimmetrica: curve non abbinate esplicite e qualita bassa', () => {
+    const [left] = legs();
+    // Dx si ferma dopo la seconda curva (batteria scarica a meta' run):
+    // 3 curve Sx contro 2 Dx, 2 abbinate. Sul min() sarebbe 100% fuorviante.
+    const right: MergeLeg = {
+      role: 'right',
+      startedAtMs: START,
+      durationS: 16,
+      turns: [turn(10.1, 'left', 41, 2.2), turn(15.2, 'right', 40, 1.0)],
+    };
+    const result = mergeLegs(left, right);
+    expect(result.matches).toHaveLength(2);
+    expect(result.matchRatePct).toBe(100);
+    expect(result.coveragePct).toBeCloseTo((2 / 3) * 100, 6);
+    expect(result.unmatchedRight).toHaveLength(0);
+    expect(result.unmatchedLeft).toHaveLength(1);
+    expect(result.unmatchedLeft[0].leg).toBe('left');
+    expect(result.unmatchedLeft[0].apexS).toBeCloseTo(20, 6);
+    expect(result.leftCoverageS).toBeCloseTo(20.8, 6);
+    expect(result.rightCoverageS).toBe(16);
+    expect(result.quality).toBe('low');
+    expect(result.warnings.some((w) => w.includes('Confronto parziale'))).toBe(true);
+    expect(result.warnings.some((w) => w.includes('Coperture diverse'))).toBe(true);
+  });
+
+  test('una gamba senza curve: avviso specifico e nessun match', () => {
+    const [left] = legs();
+    const result = mergeLegs(left, { role: 'right', startedAtMs: START, turns: [], durationS: 30 });
+    expect(result.matches).toHaveLength(0);
+    expect(result.unmatchedLeft).toHaveLength(3);
+    expect(result.warnings.some((w) => w.includes('gamba destra (Dx) non ha curve'))).toBe(true);
+  });
+
+  test('i conteggi Sx/Dx seguono i ruoli, non l\u2019ordine degli argomenti', () => {
+    const [left, right] = legs();
+    const result = mergeLegs(right, left);
+    expect(result.leftTurnCount).toBe(3);
+    expect(result.rightTurnCount).toBe(3);
+    expect(result.matches).toHaveLength(3);
+    expect(result.matches[0].edgeLeftDeg).toBeCloseTo(40, 6);
+    expect(result.matches[0].edgeRightDeg).toBeCloseTo(41, 6);
+  });
+
   test('carico interno trascurabile: rapporto non calcolabile', () => {
     const [left] = legs();
     const right: MergeLeg = {
