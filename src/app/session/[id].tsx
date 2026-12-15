@@ -431,21 +431,7 @@ export default function SessionScreen() {
         {metrics && (
           <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent}>
             {meta?.merge && (
-              <ThemedView type="backgroundElement" style={[styles.card, styles.mergedBanner]}>
-                <View style={styles.mergeHeader}>
-                  <ThemedText type="smallBold">✓ Unione gambe Sx + Dx</ThemedText>
-                  <ThemedText
-                    type="small"
-                    style={{
-                      color: meta.merge.quality === 'high' ? '#34C759' : theme.warning,
-                    }}>
-                    qualità {meta.merge.quality === 'high' ? 'buona' : 'bassa'}
-                  </ThemedText>
-                </View>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Questa è la sessione unita delle due gambe. La singola gamba registrata
-                  sull&apos;altro telefono non compare più in elenco.
-                </ThemedText>
+              <ThemedView type="backgroundElement" style={styles.card}>
                 <View style={styles.mergeRow}>
                   <ThemedText type="small" themeColor="textSecondary">
                     Curve abbinate
@@ -493,8 +479,12 @@ export default function SessionScreen() {
                     <ThemedText type="small">
                       {formatDuration(meta.merge.leftCoverageS ?? 0)} /{' '}
                       {formatDuration(meta.merge.rightCoverageS ?? 0)}
-                      {meta.merge.overlapS != null
-                        ? ` · sovrapposizione ${formatDuration(meta.merge.overlapS)}`
+                      {meta.merge.overlapS != null &&
+                      meta.merge.leftCoverageS != null &&
+                      meta.merge.rightCoverageS != null &&
+                      meta.merge.overlapS <
+                        Math.min(meta.merge.leftCoverageS, meta.merge.rightCoverageS) - 1
+                        ? ` · sovrapp. ${formatDuration(meta.merge.overlapS)}`
                         : ''}
                     </ThemedText>
                   </View>
@@ -511,37 +501,6 @@ export default function SessionScreen() {
                     </ThemedText>
                   </View>
                 )}
-                {meta.merge.matches && meta.merge.matches.length > 0 && (
-                  <>
-                    <ThemedText type="smallBold">Curve abbinate Sx + Dx</ThemedText>
-                    {meta.merge.matches.map((match, index) => (
-                      <ThemedText key={index} type="small" themeColor="textSecondary">
-                        #{index + 1} {sideArrow(match.side)} {sideLabel(match.side)} ·{' '}
-                        {fmtNd(match.apexS, 1, 's')} — edge Sx {fmtNd(match.edgeLeftDeg, 0, '°')} /
-                        Dx {fmtNd(match.edgeRightDeg, 0, '°')} · carico Sx{' '}
-                        {fmtNd(match.loadLeftG, 1, 'g')} / Dx {fmtNd(match.loadRightG, 1, 'g')}
-                      </ThemedText>
-                    ))}
-                  </>
-                )}
-                {meta.merge.unmatched && meta.merge.unmatched.length > 0 && (
-                  <>
-                    <ThemedText type="smallBold">Solo in una gamba (non abbinate)</ThemedText>
-                    {meta.merge.unmatched.map((turn, index) => (
-                      <ThemedText key={index} type="small" themeColor="textSecondary">
-                        solo {turn.leg === 'left' ? 'Sx' : 'Dx'} · {sideArrow(turn.side)}{' '}
-                        {sideLabel(turn.side)} · {fmtNd(turn.apexS, 1, 's')} — edge{' '}
-                        {fmtNd(turn.edgeAngleMaxDeg, 0, '°')} · carico{' '}
-                        {fmtNd(turn.loadApexG, 1, 'g')}
-                      </ThemedText>
-                    ))}
-                  </>
-                )}
-                {meta.merge.warnings.map((warning, index) => (
-                  <ThemedText key={index} type="small" themeColor="warning">
-                    {warning}
-                  </ThemedText>
-                ))}
               </ThemedView>
             )}
 
@@ -924,11 +883,6 @@ const styles = StyleSheet.create({
   tipText: {
     flex: 1,
   },
-  mergeHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
   mergeRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -937,10 +891,6 @@ const styles = StyleSheet.create({
   },
   disclaimer: {
     textAlign: 'center',
-  },
-  mergedBanner: {
-    borderWidth: 1,
-    borderColor: '#34C759',
   },
   actionGrid: {
     gap: Spacing.two,
