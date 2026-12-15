@@ -68,13 +68,12 @@ const styles = StyleSheet.create({
     textAlign: 'center',
   },
   buttonCompact: {
-    height: 'auto',
-    minHeight: 48,
+    // Altezza fissa per tutta la griglia 2x2: contiene due righe di testo e
+    // garantisce pulsanti geometricamente uguali (flex:1 da solo non
+    // riempiva in modo affidabile nella cella).
+    height: 60,
     paddingHorizontal: 8,
     paddingVertical: 8,
-    // Nella griglia 2x2 la cella si allunga alla riga piu' alta: il pulsante
-    // deve riempirla, altrimenti le due celle hanno altezze diverse.
-    flex: 1,
     justifyContent: 'center',
   },
   labelCompact: {
