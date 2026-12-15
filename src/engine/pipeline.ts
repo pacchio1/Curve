@@ -340,13 +340,20 @@ export function analyzeSession(
       return { dNorth, dEast, distance: Math.hypot(dNorth, dEast) };
     };
 
+    // Uno spostamento e' affidabile solo se supera il rumore dei due fix:
+    // da fermo il GPS vaga facilmente di 10-15 m con accuratezza 20-30 m, e
+    // senza questo cancello nascerebbero heading/velocita' inventate (slip
+    // e carving su un telefono fermo). Accuratezza assente = 0 (nessun gate).
+    const minReliableDistanceM = (a: GpsPoint, b: GpsPoint): number =>
+      Math.max(3, 0.5 * ((a.accuracy ?? 0) + (b.accuracy ?? 0)));
+
     // Molti fix non hanno il campo heading: ricava la direzione dallo spostamento.
     if (headingPoints.length === 0) {
       for (let i = 1; i < positioned.length; i += 1) {
         const a = positioned[i - 1];
         const b = positioned[i];
         const { dNorth, dEast, distance } = displacement(a, b);
-        if (distance < 3) {
+        if (distance < minReliableDistanceM(a, b)) {
           continue; // fermo o GPS rumoroso: direzione inaffidabile
         }
         const deg = (Math.atan2(dEast, dNorth) * 180) / Math.PI;
@@ -364,8 +371,8 @@ export function analyzeSession(
           continue;
         }
         const { distance } = displacement(a, b);
-        if (distance < 1) {
-          continue; // fermo o rumore sotto il metro
+        if (distance < minReliableDistanceM(a, b)) {
+          continue; // fermo o vagabondaggio GPS entro l'accuratezza dichiarata
         }
         const speed = distance / dt;
         if (speed > 45) {

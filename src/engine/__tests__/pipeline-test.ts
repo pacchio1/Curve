@@ -186,6 +186,24 @@ describe('analyzeSession', () => {
     expect(result.metrics.turns[0].vibrationG2).toBeGreaterThan(0.06);
   });
 
+  it('GPS fermo che vaga entro l accuratezza: nessuna velocita/heading inventati', () => {
+    const startedAtMs = 1_700_000_000_000;
+    // Da fermo in casa: i fix vagano di ~10 m con accuratezza 30 m.
+    // Senza cancello su accuratezza nascerebbero heading e velocita' spurie.
+    const gps: GpsPoint[] = [
+      { tMs: startedAtMs, lat: 45, lon: 7, speed: -1, heading: -1, accuracy: 30 },
+      { tMs: startedAtMs + 3000, lat: 45.00009, lon: 7.00005, speed: -1, heading: -1, accuracy: 30 },
+      { tMs: startedAtMs + 6000, lat: 45.00002, lon: 7.0001, speed: -1, heading: -1, accuracy: 30 },
+    ];
+    const result = analyzeSession(
+      synthetic({ seconds: 6, yawRateRadS: Math.PI / 6, turnFromS: 1.5, turnToS: 4.5 }),
+      { gps, startedAtMs }
+    );
+    expect(Number.isNaN(result.metrics.speedMeanMps)).toBe(true);
+    expect(result.metrics.turns[0].slipApexDeg).toBeNaN();
+    expect(Number.isNaN(result.metrics.carvingPercent)).toBe(true);
+  });
+
   it('la pausa non conta come buco ne abbassa il rate', () => {
     const samples = synthetic({ seconds: 6 });
     // 2 s di pausa: i campioni mancano ma l'intervallo e dichiarato.
